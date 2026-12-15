@@ -28,6 +28,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var status: TextView
     private lateinit var qrImage: ImageView
     private lateinit var receiverQrCard: LinearLayout
+    private lateinit var transferStatus: TextView
     private lateinit var receiveButton: Button
     private lateinit var sendButton: Button
     private var server: TransferServer? = null
@@ -163,9 +164,8 @@ class MainActivity : AppCompatActivity() {
 
         val transferCard = card()
         transferCard.addView(label("حالة عملية النقل", 16f, white, true), match())
-        transferCard.addView(label("ستظهر هنا حالة الإرسال أو الاستقبال وتفاصيل العملية أثناء التنفيذ.", 12f, muted).apply {
-            setPadding(0, 6, 0, 0)
-        }, match())
+        transferStatus = label("في انتظار بدء عملية نقل.", 12f, muted).apply { setPadding(0, 6, 0, 0) }
+        transferCard.addView(transferStatus, match())
         root.addView(transferCard, params(bottom = 14))
 
         val qrCard = card(Color.rgb(245, 248, 250))
@@ -308,6 +308,7 @@ class MainActivity : AppCompatActivity() {
         receiverToken = token
         server?.stop()
         qrImage.visibility = View.GONE
+        receiverQrCard.visibility = View.GONE
         setStatus("جاري تجهيز الاستقبال...")
         val newServer = TransferServer(port, token) { message ->
             runOnUiThread {
@@ -474,7 +475,10 @@ class MainActivity : AppCompatActivity() {
         return String.format("%d.%d.%d.%d", ip and 255, ip shr 8 and 255, ip shr 16 and 255, ip shr 24 and 255)
     }
 
-    private fun setStatus(value: String) { status.text = value }
+    private fun setStatus(value: String) {
+        status.text = value
+        if (::transferStatus.isInitialized) transferStatus.text = value
+    }
 
     override fun onDestroy() {
         server?.stop()
