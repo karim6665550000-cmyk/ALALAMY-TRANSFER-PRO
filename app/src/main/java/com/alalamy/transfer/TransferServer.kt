@@ -60,6 +60,10 @@ class TransferServer(
                     return
                 }
                 val path = request.split(" ").getOrNull(1) ?: ""
+                if (path.substringBefore("?") != "/upload") {
+                    respond(s, 404, "Not found")
+                    return
+                }
                 val query = path.substringAfter("?", "")
                 val params = query.split("&").mapNotNull {
                     val p = it.split("=", limit = 2)
@@ -70,14 +74,15 @@ class TransferServer(
                     return
                 }
                 val length = lines.firstOrNull { it.startsWith("Content-Length:", true) }
-                    ?.substringAfter(":")?.trim()?.toLongOrNull() ?: 0L
+                    ?.substringAfter(":")?.trim()?.toLongOrNull() ?: -1L
                 if (length < 0L || length > 1024L * 1024L * 1024L) {
                     respond(s, 400, "Invalid file size")
                     return
                 }
                 val rawName = params["name"] ?: "received_${System.currentTimeMillis()}"
                 val safeName = rawName.substringAfterLast('/').substringAfterLast('\\')
-                    .replace(Regex("[^A-Za-z0-9._-]"), "_").take(100).ifBlank { "received_file" }
+                    .replace(Regex("[\\\\/\\u0000-\\u001F\\u007F]"), "_")
+                    .trim().take(100).ifBlank { "received_file" }
                 saveFile(safeName, input, length)
                 respond(s, 200, "OK")
                 report("تم استقبال الملف: $safeName")
@@ -115,7 +120,13 @@ class TransferServer(
 
     private fun respond(socket: Socket, code: Int, body: String) {
         val bytes = body.toByteArray(Charsets.UTF_8)
-        val reason = if (code == 200) "OK" else if (code == 403) "Forbidden" else "Bad Request"
+        val reason = when (code) {
+            200 -> "OK"
+            403 -> "Forbidden"
+            404 -> "Not Found"
+            500 -> "Internal Server Error"
+            else -> "Bad Request"
+        }
         val header = "HTTP/1.1 $code $reason\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n"
         socket.getOutputStream().apply { write(header.toByteArray(Charsets.US_ASCII)); write(bytes); flush() }
     }
