@@ -1,6 +1,8 @@
 package com.alalamy.transfer
 
 import android.Manifest
+import android.app.AlertDialog
+import android.text.InputType
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -20,6 +22,9 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import java.util.Locale
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.Executors
 
 class VoiceAgentActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private lateinit var output: TextView
@@ -30,6 +35,7 @@ class VoiceAgentActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var speech: SpeechRecognizer? = null
     private val audioPermissionRequest = 7301
     private var ttsReady = false
+    private val agentWorker = Executors.newSingleThreadExecutor()
 
     private val bg = Color.rgb(7, 17, 30)
     private val panel = Color.rgb(16, 31, 49)
@@ -326,6 +332,11 @@ class VoiceAgentActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 normalized.contains("انت مين") || normalized.contains("انتي مين") -> {
                 speak("أنا ألكسا، مساعدتك الصوتية. أقدر أساعدك في الأوامر المتاحة على جهازك.")
             }
+            normalized.contains("طوري نفسك") || normalized.contains("طوّري نفسك") ||
+                normalized.contains("طور نفسك") || normalized.contains("ابدئي التطوير") ||
+                normalized.contains("طوري") && normalized.contains("نفسك") -> {
+                startSelfDevelopment(command)
+            }
             normalized.contains("إيقاف الصوت") || normalized.contains("اسكت") -> {
                 cloudVoicePlayer.stop()
                 if (ttsReady) tts.stop()
@@ -333,6 +344,74 @@ class VoiceAgentActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
             else -> speak("الأمر ده مش ضمن الأوامر المسموح بتنفيذها حاليًا. تقدر تطلب البحث على الإنترنت، فتح إعدادات الواي فاي، فتح المتصفح، أو فحص الاتصال.")
         }
+    }
+
+    private fun startSelfDevelopment(task: String) {
+        val base = BuildConfig.VOICE_API_BASE_URL.trim().trimEnd('/')
+        if (!base.startsWith("https://", ignoreCase = true)) {
+            speak("خدمة التطوير السحابي لسه مش متوصلة. لازم إعداد رابط الخادم الآمن الأول.")
+            return
+        }
+
+        val tokenInput = EditText(this).apply {
+            hint = "مفتاح ألكسا من مسؤول الخادم"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("تأكيد التطوير الذاتي")
+            .setMessage("هحلل طلبك وأجهز تغييرات على فرع منفصل، وبعدها أشغل اختبار البناء. أدخل مفتاح الوصول المخصص للخادم.")
+            .setView(tokenInput)
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("ابدئي") { _, _ ->
+                val token = tokenInput.text?.toString()?.trim().orEmpty()
+                if (token.length < 20) {
+                    speak("مفتاح الوصول غير مكتمل.")
+                    return@setPositiveButton
+                }
+                showMessage("ألكسا بتحلل طلب التطوير وبتجهز التغييرات...")
+                statusLabel.text = "●  جاري التطوير"
+                agentWorker.execute {
+                    var connection: HttpURLConnection? = null
+                    try {
+                        connection = (URL("$base/api/agent/develop").openConnection() as HttpURLConnection).apply {
+                            requestMethod = "POST"
+                            connectTimeout = 15_000
+                            readTimeout = 150_000
+                            doOutput = true
+                            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                            setRequestProperty("Authorization", "Bearer $token")
+                        }
+                        val body = org.json.JSONObject().put("task", task).toString().toByteArray(Charsets.UTF_8)
+                        connection.outputStream.use { it.write(body) }
+                        val code = connection.responseCode
+                        val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                        val payload = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                        val result = org.json.JSONObject(payload.ifBlank { "{}" })
+                        runOnUiThread {
+                            statusLabel.text = "●  جاهز للمساعدة"
+                            when (result.optString("status")) {
+                                "submitted" -> {
+                                    val summary = result.optString("summary", "تم إرسال اقتراح التطوير.")
+                                    val pr = result.optString("pull_request")
+                                    output.text = "$summary\\n\\nطلب المراجعة: $pr\\n\\nالبناء بدأ على GitHub. راجع النتيجة قبل دمج أي تغيير."
+                                    speak("جهزت اقتراح التطوير ورفعته للمراجعة. البناء بدأ، ومش هادمج أي تغيير تلقائيًا.")
+                                }
+                                "no_changes" -> speak(result.optString("summary", "ملقتش تعديل مناسب أطبقه."))
+                                else -> speak(result.optString("error", "حصلت مشكلة أثناء التطوير."))
+                            }
+                        }
+                    } catch (_: Exception) {
+                        runOnUiThread {
+                            statusLabel.text = "●  جاهز للمساعدة"
+                            speak("تعذر الاتصال بخدمة التطوير. راجع اتصال الإنترنت وإعدادات الخادم.")
+                        }
+                    } finally {
+                        connection?.disconnect()
+                    }
+                }
+            }
+            .show()
     }
 
     private fun showMessage(message: String) {
@@ -390,6 +469,8 @@ class VoiceAgentActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     override fun onDestroy() {
         speech?.destroy()
+        agentWorker.shutdownNow()
+        if (::cloudVoicePlayer.isInitialized) cloudVoicePlayer.close()
         if (::tts.isInitialized) {
             tts.stop()
             tts.shutdown()
