@@ -8,6 +8,8 @@ import java.io.*
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.URLDecoder
+import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 
 class TransferServer(
     private val port: Int,
@@ -16,6 +18,7 @@ class TransferServer(
 ) {
     @Volatile private var running = false
     private var socket: ServerSocket? = null
+    private val clients = Executors.newFixedThreadPool(4)
 
     fun start() {
         try {
@@ -24,7 +27,10 @@ class TransferServer(
             report("الاستقبال يعمل — امسح رمز QR من الجهاز الآخر")
             while (running) {
                 val client = socket?.accept() ?: break
-                Thread { handle(client) }.start()
+                try { clients.execute { handle(client) } } catch (_: RejectedExecutionException) {
+                    try { respond(client, 503, "Server busy") } catch (_: Exception) {}
+                    try { client.close() } catch (_: Exception) {}
+                }
             }
         } catch (e: Exception) {
             if (running) report("تعذر تشغيل الاستقبال: ${e.message}")
@@ -55,30 +61,63 @@ class TransferServer(
                 val headers = headerBytes.toString("ISO-8859-1")
                 val lines = headers.split("\r\n")
                 val request = lines.firstOrNull() ?: ""
-                if (!request.startsWith("POST ")) {
-                    respond(s, 200, "ALALAMY TRANSFER PRO READY")
+                val requestParts = request.split(" ")
+                if (requestParts.size != 3 || requestParts[0] != "POST" ||
+                    requestParts[2] != "HTTP/1.1" || requestParts[1].isBlank()) {
+                    respond(s, 400, "Invalid request")
                     return
                 }
-                val path = request.split(" ").getOrNull(1) ?: ""
+                val path = requestParts[1]
                 if (path.substringBefore("?") != "/upload") {
                     respond(s, 404, "Not found")
                     return
                 }
-                val query = path.substringAfter("?", "")
-                val params = query.split("&").mapNotNull {
-                    val p = it.split("=", limit = 2)
-                    if (p.size == 2) p[0] to URLDecoder.decode(p[1], "UTF-8") else null
-                }.toMap()
-                if (params["token"] != token) {
-                    respond(s, 403, "Invalid session")
+                val parsedHeaders = mutableMapOf<String, MutableList<String>>()
+                for (line in lines.drop(1).filter { it.isNotEmpty() }) {
+                    val separator = line.indexOf(':')
+                    if (separator <= 0) {
+                        respond(s, 400, "Malformed header")
+                        return
+                    }
+                    val key = line.substring(0, separator).trim().lowercase()
+                    val value = line.substring(separator + 1).trim()
+                    parsedHeaders.getOrPut(key) { mutableListOf() }.add(value)
+                }
+                if (parsedHeaders.containsKey("transfer-encoding")) {
+                    respond(s, 400, "Transfer-Encoding is not supported")
                     return
                 }
-                val length = lines.firstOrNull { it.startsWith("Content-Length:", true) }
-                    ?.substringAfter(":")?.trim()?.toLongOrNull() ?: -1L
+                val lengths = parsedHeaders["content-length"]
+                if (lengths == null || lengths.size != 1 ||
+                    lengths[0].isBlank() || !lengths[0].all { it.isDigit() }) {
+                    respond(s, 400, "Invalid Content-Length")
+                    return
+                }
+                val length = lengths[0].toLongOrNull() ?: -1L
                 if (length < 0L || length > 1024L * 1024L * 1024L) {
                     respond(s, 400, "Invalid file size")
                     return
                 }
+                val query = path.substringAfter("?", "")
+                val params = mutableMapOf<String, String>()
+                for (item in query.split("&").filter { it.isNotEmpty() }) {
+                    val pair = item.split("=", limit = 2)
+                    if (pair.size != 2) {
+                        respond(s, 400, "Malformed query")
+                        return
+                    }
+                    val key = URLDecoder.decode(pair[0], "UTF-8")
+                    val value = URLDecoder.decode(pair[1], "UTF-8")
+                    if (params.put(key, value) != null) {
+                        respond(s, 400, "Duplicate query parameter")
+                        return
+                    }
+                }
+                if (params["token"] != token) {
+                    respond(s, 403, "Invalid session")
+                    return
+                }
+                
                 val rawName = params["name"] ?: "received_${System.currentTimeMillis()}"
                 val safeName = rawName.substringAfterLast('/').substringAfterLast('\\')
                     .replace(Regex("[\\\\/\\u0000-\\u001F\\u007F]"), "_")
@@ -134,5 +173,6 @@ class TransferServer(
     fun stop() {
         running = false
         try { socket?.close() } catch (_: Exception) {}
+        clients.shutdownNow()
     }
 }
