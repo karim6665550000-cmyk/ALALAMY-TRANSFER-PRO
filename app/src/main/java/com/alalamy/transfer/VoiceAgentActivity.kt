@@ -321,6 +321,11 @@ class VoiceAgentActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 speak("هفتح المتصفح.")
                 startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com")))
             }
+            normalized.contains("اسمك") || normalized.contains("اسم المساعد") ||
+                normalized.contains("مين انتي") || normalized.contains("مين أنت") ||
+                normalized.contains("انت مين") || normalized.contains("انتي مين") -> {
+                speak("أنا ألكسا، مساعدتك الصوتية. أقدر أساعدك في الأوامر المتاحة على جهازك.")
+            }
             normalized.contains("إيقاف الصوت") || normalized.contains("اسكت") -> {
                 cloudVoicePlayer.stop()
                 if (ttsReady) tts.stop()
