@@ -167,7 +167,8 @@ class MainActivity : AppCompatActivity() {
             val uri = Uri.parse(raw)
             val host = uri.host
             val token = uri.getQueryParameter("token")
-            if (uri.scheme != "http" || host.isNullOrBlank() || token.isNullOrBlank()) {
+            if (uri.scheme != "http" || host.isNullOrBlank() || uri.port != port ||
+                uri.path !in listOf("", "/") || token.isNullOrBlank() || !token.matches(Regex("[a-fA-F0-9]{36}"))) {
                 setStatus("رمز QR غير صالح")
                 return
             }
@@ -206,8 +207,25 @@ class MainActivity : AppCompatActivity() {
                 connection.readTimeout = 300000
                 connection.setFixedLengthStreamingMode(fileSize)
                 connection.setRequestProperty("Content-Type", "application/octet-stream")
-                contentResolver.openInputStream(uri)?.use { input -> connection.outputStream.use { output -> input.copyTo(output) } }
-                    ?: throw IOException("تعذر قراءة الملف")
+                contentResolver.openInputStream(uri)?.use { input ->
+                    connection.outputStream.use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        var remaining = fileSize
+                        var copied = 0L
+                        while (remaining > 0L) {
+                            val count = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+                            if (count < 0) throw EOFException("الملف اتغير أو انتهت قراءته قبل اكتمال الإرسال")
+                            output.write(buffer, 0, count)
+                            remaining -= count
+                            copied += count
+                            if (copied == fileSize || copied % (1024L * 1024L) < buffer.size) {
+                                val percent = if (fileSize == 0L) 100 else (copied * 100 / fileSize).toInt()
+                                runOnUiThread { setStatus("جاري إرسال $name — $percent%") }
+                            }
+                        }
+                        if (input.read() != -1) throw IOException("حجم الملف اتغير أثناء الإرسال")
+                    }
+                } ?: throw IOException("تعذر قراءة الملف")
                 val code = connection.responseCode
                 connection.disconnect()
                 if (code !in 200..299) throw IOException("HTTP $code")
