@@ -196,43 +196,49 @@ class MainActivity : AppCompatActivity() {
     private fun uploadFiles(uris: List<Uri>) {
         var sent = 0
         for (uri in uris) {
+            var connection: HttpURLConnection? = null
             try {
                 val name = queryName(uri)
-                val connection = URL("http://${pendingHost}:$port/upload?token=${pendingToken}&name=${URLEncoder.encode(name, "UTF-8")}").openConnection() as HttpURLConnection
+                val host = pendingHost ?: throw IOException("انتهت جلسة الاتصال؛ امسح QR مرة أخرى")
+                val token = pendingToken ?: throw IOException("رمز الجلسة غير موجود")
                 val fileSize = querySize(uri)
-                if (fileSize < 0L) throw IOException("تعذر تحديد حجم الملف")
-                connection.requestMethod = "POST"
-                connection.doOutput = true
-                connection.connectTimeout = 10000
-                connection.readTimeout = 300000
-                connection.setFixedLengthStreamingMode(fileSize)
-                connection.setRequestProperty("Content-Type", "application/octet-stream")
+                if (fileSize < 0L) throw IOException("تعذر تحديد حجم الملف من مصدره")
+                val activeConnection = (URL("http://$host:$port/upload?token=$token&name=${URLEncoder.encode(name, "UTF-8")}").openConnection() as HttpURLConnection)
+                connection = activeConnection
+                activeConnection.requestMethod = "POST"
+                activeConnection.doOutput = true
+                activeConnection.connectTimeout = 10000
+                activeConnection.readTimeout = 300000
+                activeConnection.setFixedLengthStreamingMode(fileSize)
+                activeConnection.setRequestProperty("Content-Type", "application/octet-stream")
                 contentResolver.openInputStream(uri)?.use { input ->
-                    connection.outputStream.use { output ->
+                    activeConnection.outputStream.use { output ->
                         val buffer = ByteArray(64 * 1024)
                         var remaining = fileSize
                         var copied = 0L
                         while (remaining > 0L) {
                             val count = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
-                            if (count < 0) throw EOFException("الملف اتغير أو انتهت قراءته قبل اكتمال الإرسال")
+                            if (count < 0) throw EOFException("الملف انتهى قبل اكتمال الإرسال")
+                            if (count == 0) continue
                             output.write(buffer, 0, count)
                             remaining -= count
                             copied += count
                             if (copied == fileSize || copied % (1024L * 1024L) < buffer.size) {
-                                val percent = if (fileSize == 0L) 100 else (copied * 100 / fileSize).toInt()
+                                val percent = (copied * 100 / fileSize).toInt()
                                 runOnUiThread { setStatus("جاري إرسال $name — $percent%") }
                             }
                         }
                         if (input.read() != -1) throw IOException("حجم الملف اتغير أثناء الإرسال")
                     }
                 } ?: throw IOException("تعذر قراءة الملف")
-                val code = connection.responseCode
-                connection.disconnect()
-                if (code !in 200..299) throw IOException("HTTP $code")
+                val code = activeConnection.responseCode
+                if (code !in 200..299) throw IOException("رفض جهاز الاستقبال الملف (HTTP $code)")
                 sent++
                 runOnUiThread { setStatus("تم إرسال $sent من ${uris.size} ملف") }
             } catch (e: Exception) {
-                runOnUiThread { setStatus("فشل إرسال الملف: ${e.message}") }
+                runOnUiThread { setStatus("فشل إرسال الملف: ${e.message ?: "خطأ غير معروف"}") }
+            } finally {
+                connection?.disconnect()
             }
         }
         runOnUiThread { setStatus("اكتمل الإرسال: $sent من ${uris.size} ملف") }
