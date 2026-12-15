@@ -8,7 +8,9 @@ import java.io.*
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.URLDecoder
-import java.util.concurrent.Executors
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.RejectedExecutionException
 
 class TransferServer(
@@ -18,7 +20,7 @@ class TransferServer(
 ) {
     @Volatile private var running = false
     private var socket: ServerSocket? = null
-    private val clients = Executors.newFixedThreadPool(4)
+    private val clients = ThreadPoolExecutor(4, 4, 0L, TimeUnit.MILLISECONDS, ArrayBlockingQueue(8))
 
     fun start() {
         try {
@@ -164,6 +166,7 @@ class TransferServer(
             403 -> "Forbidden"
             404 -> "Not Found"
             500 -> "Internal Server Error"
+            503 -> "Service Unavailable"
             else -> "Bad Request"
         }
         val header = "HTTP/1.1 $code $reason\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n"
