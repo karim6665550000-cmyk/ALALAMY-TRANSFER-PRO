@@ -165,7 +165,7 @@ app.post("/api/agent/develop", agentLimiter, async (req, res) => {
 
     const prompt = [
       "You are a cautious coding agent for the ALALAMY-TRANSFER-PRO Android project.",
-      "Return ONLY valid JSON with this exact shape: {\\"summary\\":string,\\"changes\\":[{\\"path\\":string,\\"content\\":string,\\"reason\\":string}]}",
+      "Return ONLY a JSON object with keys summary (string) and changes (array of objects containing path, content, and reason strings).",
       "Make the smallest complete changes needed for the user's task. Use only these existing paths:",
       agentFiles.join("\n"),
       "Never modify CI workflows, Gradle files, manifests, permissions, secrets, authentication, or files outside this allowlist.",
