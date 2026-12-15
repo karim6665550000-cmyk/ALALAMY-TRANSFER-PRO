@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { createStore } from './store.js';
 import { createImprovementEngine } from './self-improvement.js';
 import { chatWithAssistant, getProviderStatus } from './providers.js';
+import { isSearchConfigured, searchWeb } from './search.js';
 
 const app = express();
 app.use(express.json({ limit: '32kb' }));
@@ -23,8 +24,17 @@ function requireOwner(req, res, next) {
   next();
 }
 
-app.get('/api/health', (_req, res) => res.json({ status: 'ok', service: 'alexa-assistant', mode: 'provider-chat-and-approval-gated-tools' }));
-app.get('/api/providers', (_req, res) => res.json({ providers: getProviderStatus() }));
+app.get('/api/health', (_req, res) => res.json({ status: 'ok', service: 'alexa-assistant', mode: 'provider-chat-search-and-approval-gated-tools' }));
+app.get('/api/providers', (_req, res) => res.json({ providers: getProviderStatus(), searchConfigured: isSearchConfigured() }));
+
+app.post('/api/search', async (req, res) => {
+  try {
+    const results = await searchWeb(req.body?.query, { limit: req.body?.limit });
+    res.json({ results });
+  } catch (error) {
+    res.status(error.statusCode || 500).json({ error: error.message || 'تعذر البحث حاليًا.' });
+  }
+});
 
 app.post('/api/chat', async (req, res) => {
   try {
