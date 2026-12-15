@@ -2,7 +2,12 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+val configuredVoiceApiUrl = (System.getenv("VOICE_API_BASE_URL")
+    ?: providers.gradleProperty("VOICE_API_BASE_URL").orNull
+    ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
+
 android {
+    buildFeatures { buildConfig = true }
     namespace = "com.alalamy.transfer"
     compileSdk = 35
     defaultConfig {
@@ -11,6 +16,7 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0.0"
+        buildConfigField("String", "VOICE_API_BASE_URL", "\"$configuredVoiceApiUrl\"")
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
