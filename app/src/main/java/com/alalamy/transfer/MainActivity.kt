@@ -113,7 +113,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(20, 12, 20, 8)
         }
         val conversation = TextView(this).apply {
-            text = "ALALAMY AI AGENT\\nأهلاً بك. أقدر أفحص الاتصال وأساعدك في تشغيل الإرسال والاستقبال."
+            text = "ALALAMY AI AGENT\nأهلاً بك. أقدر أفحص الاتصال وأساعدك في تشغيل الإرسال والاستقبال."
             textSize = 15f
             setTextColor(Color.rgb(20, 35, 50))
             setPadding(8, 8, 8, 16)
@@ -159,7 +159,7 @@ class MainActivity : AppCompatActivity() {
                 else ->
                     "أقدر حاليًا أساعد في تشخيص Wi‑Fi وشرح خطوات النقل. جرّب «فحص الاتصال» أو اكتب تفاصيل المشكلة. المساعد الحالي يعمل محليًا ولا يتصل بخدمة ذكاء اصطناعي سحابية بعد."
             }
-            conversation.append("\\n\\nأنت: $question\\nالمساعد: $reply")
+            conversation.append("\n\nأنت: $question\nالمساعد: $reply")
             input.text.clear()
         }
 
