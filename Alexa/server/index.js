@@ -4,6 +4,7 @@ import { createStore } from './store.js';
 import { createImprovementEngine } from './self-improvement.js';
 import { chatWithAssistant, getProviderStatus } from './providers.js';
 import { isSearchConfigured, searchWeb } from './search.js';
+import { prepareAction } from './actions.js';
 
 const app = express();
 app.use(express.json({ limit: '32kb' }));
@@ -34,6 +35,11 @@ app.post('/api/search', async (req, res) => {
   } catch (error) {
     res.status(error.statusCode || 500).json({ error: error.message || 'تعذر البحث حاليًا.' });
   }
+});
+
+app.post('/api/actions/prepare', (req, res) => {
+  try { res.json({ action: prepareAction(req.body || {}) }); }
+  catch (error) { res.status(error.statusCode || 400).json({ error: error.message }); }
 });
 
 app.post('/api/chat', async (req, res) => {
