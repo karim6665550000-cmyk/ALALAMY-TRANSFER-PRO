@@ -60,7 +60,7 @@ class VoiceAgentActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
         val brand = column().apply {
             addView(label("ALALAMY", 13f, mint, true))
-            addView(label("SMART ASSISTANT", 10f, muted, false))
+            addView(label("ALEXA ASSISTANT", 10f, muted, false))
         }
         val back = pillButton("رجوع", panelSoft, white).apply {
             setOnClickListener { finish() }
@@ -90,7 +90,7 @@ class VoiceAgentActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
         orb.addView(orbIcon, FrameLayout.LayoutParams(-1, -1))
         hero.addView(orb, LinearLayout.LayoutParams(dp(104), dp(104)).apply { bottomMargin = dp(14) })
-        hero.addView(label("مساعد العالمي الذكي", 22f, white, true))
+        hero.addView(label("ألكسا", 22f, white, true))
         hero.addView(label("اتكلم معايا أو اكتب طلبك", 13f, muted, false).apply {
             setPadding(0, dp(6), 0, dp(12))
         })
@@ -111,9 +111,9 @@ class VoiceAgentActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
         responseHeader.addView(label("المحادثة", 15f, white, true),
             LinearLayout.LayoutParams(0, -2, 1f))
-        responseHeader.addView(label("ALALAMY AI", 10f, mint, true))
+        responseHeader.addView(label("ALEXA", 10f, mint, true))
         responseCard.addView(responseHeader)
-        output = label("أهلاً بيك! أنا مساعدك الذكي. أقدر أساعدك في البحث على الإنترنت وفتح إعدادات الاتصال وفحص شبكة Wi‑Fi.", 15f, white, false).apply {
+        output = label("أهلاً بيك! أنا ألكسا، مساعدتك الذكية. أقدر أساعدك في البحث على الإنترنت وفتح إعدادات الاتصال وفحص شبكة Wi‑Fi.", 15f, white, false).apply {
             setLineSpacing(dp(4).toFloat(), 1f)
             setPadding(0, dp(14), 0, dp(2))
         }
@@ -344,7 +344,7 @@ class VoiceAgentActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     override fun onInit(statusCode: Int) {
         if (statusCode == TextToSpeech.SUCCESS) {
             configureEgyptianVoice()
-            if (ttsReady) speak("أهلاً بيك! أنا مساعدتك الذكية من العالمي. قولي تحب أساعدك في إيه؟")
+            if (ttsReady) speak("أهلاً بيك! أنا ألكسا. قولي تحب أساعدك في إيه؟")
         }
     }
 
