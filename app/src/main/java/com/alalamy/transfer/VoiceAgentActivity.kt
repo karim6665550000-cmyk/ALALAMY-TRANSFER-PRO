@@ -26,6 +26,7 @@ class VoiceAgentActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private lateinit var commandInput: EditText
     private lateinit var statusLabel: TextView
     private lateinit var tts: TextToSpeech
+    private lateinit var cloudVoicePlayer: CloudVoicePlayer
     private var speech: SpeechRecognizer? = null
     private val audioPermissionRequest = 7301
     private var ttsReady = false
@@ -41,6 +42,7 @@ class VoiceAgentActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         tts = TextToSpeech(this, this)
+        cloudVoicePlayer = CloudVoicePlayer(this, BuildConfig.VOICE_API_BASE_URL)
         window.statusBarColor = bg
         window.navigationBarColor = bg
         window.decorView.layoutDirection = View.LAYOUT_DIRECTION_RTL
@@ -156,6 +158,7 @@ class VoiceAgentActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
         val stopButton = pillButton("إيقاف الصوت", panelSoft, muted).apply {
             setOnClickListener {
+                cloudVoicePlayer.stop()
                 if (ttsReady) tts.stop()
                 showMessage("تم إيقاف الصوت.")
             }
@@ -332,7 +335,9 @@ class VoiceAgentActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private fun speak(message: String) {
         showMessage(message)
-        if (ttsReady) tts.speak(message, TextToSpeech.QUEUE_FLUSH, null, "alalamy-agent")
+        cloudVoicePlayer.speak(message) {
+            if (ttsReady) tts.speak(message, TextToSpeech.QUEUE_FLUSH, null, "alalamy-agent")
+        }
     }
 
     override fun onInit(statusCode: Int) {
