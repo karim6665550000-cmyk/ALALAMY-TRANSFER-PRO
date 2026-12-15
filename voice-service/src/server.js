@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
@@ -87,6 +88,186 @@ app.post("/api/tts", ttsLimiter, async (req, res) => {
   } catch (error) {
     console.error("TTS request failed:", error?.name || "unknown");
     return res.status(502).json({ error: "الاتصال بخدمة الصوت فشل." });
+  }
+});
+
+
+const agentLimiter = rateLimit({
+  windowMs: 60 * 60_000,
+  limit: 2,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  message: { error: "تم الوصول للحد المسموح من طلبات التطوير. حاول لاحقًا." }
+});
+
+const agentFiles = [
+  "app/src/main/java/com/alalamy/transfer/VoiceAgentActivity.kt",
+  "app/src/main/java/com/alalamy/transfer/CloudVoicePlayer.kt",
+  "voice-service/src/server.js",
+  "voice-service/README.md",
+  "voice-service/package.json"
+];
+const githubApi = "https://api.github.com";
+const repository = process.env.GITHUB_REPOSITORY || "karim6665550000-cmyk/ALALAMY-TRANSFER-PRO";
+const baseBranch = "rebuild/android-native-v1";
+
+function authorizedAgentRequest(req) {
+  const expected = process.env.AGENT_API_TOKEN || "";
+  const supplied = (req.get("authorization") || "").replace(/^Bearer\\s+/i, "");
+  if (!expected || !supplied || expected.length !== supplied.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(supplied));
+}
+
+async function githubRequest(path, options = {}) {
+  const token = process.env.GITHUB_TOKEN;
+  if (!token) throw new Error("GITHUB_TOKEN is not configured on the server.");
+  const response = await fetch(`${githubApi}/repos/${repository}${path}`, {
+    ...options,
+    headers: {
+      Accept: "application/vnd.github+json",
+      Authorization: `Bearer ${token}`,
+      "X-GitHub-Api-Version": "2022-11-28",
+      "Content-Type": "application/json",
+      ...(options.headers || {})
+    },
+    signal: AbortSignal.timeout(25_000)
+  });
+  if (!response.ok) {
+    const detail = await response.text().catch(() => "");
+    throw new Error(`GitHub request failed (${response.status}): ${detail.slice(0, 300)}`);
+  }
+  if (response.status === 204) return null;
+  return response.json();
+}
+
+app.post("/api/agent/develop", agentLimiter, async (req, res) => {
+  if (!authorizedAgentRequest(req)) {
+    return res.status(401).json({ error: "مفتاح ألكسا غير صحيح أو غير مهيأ." });
+  }
+  const task = typeof req.body?.task === "string" ? req.body.task.trim() : "";
+  if (task.length < 5 || task.length > 1000) {
+    return res.status(400).json({ error: "اكتب طلب تطوير واضحًا من 5 إلى 1000 حرف." });
+  }
+  const anthropicKey = process.env.ANTHROPIC_API_KEY;
+  if (!anthropicKey || !process.env.GITHUB_TOKEN) {
+    return res.status(503).json({ error: "خدمة التطوير غير مهيأة. يلزم إعداد مفاتيح الخادم." });
+  }
+
+  try {
+    const files = {};
+    for (const path of agentFiles) {
+      const data = await githubRequest(`/contents/${path}?ref=${encodeURIComponent(baseBranch)}`);
+      if (data?.type === "file" && data.content) {
+        files[path] = Buffer.from(data.content, "base64").toString("utf8");
+      }
+    }
+
+    const prompt = [
+      "You are a cautious coding agent for the ALALAMY-TRANSFER-PRO Android project.",
+      "Return ONLY valid JSON with this exact shape: {\\"summary\\":string,\\"changes\\":[{\\"path\\":string,\\"content\\":string,\\"reason\\":string}]}",
+      "Make the smallest complete changes needed for the user's task. Use only these existing paths:",
+      agentFiles.join("\\n"),
+      "Never modify CI workflows, Gradle files, manifests, permissions, secrets, authentication, or files outside this allowlist.",
+      "Do not add telemetry, tracking, hidden behavior, destructive actions, or arbitrary command execution.",
+      "Keep Android network operations off the UI thread. Preserve Egyptian Arabic UI wording.",
+      "Return at most 3 changed files, each under 60000 characters, and do not return unchanged files.",
+      "If the task is unsafe, impossible, or requires unavailable credentials, return an empty changes array and explain in summary.",
+      "User request: " + task,
+      "Current source files (JSON): " + JSON.stringify(files)
+    ].join("\\n\\n");
+
+    const aiResponse = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: {
+        "x-api-key": anthropicKey,
+        "anthropic-version": "2023-06-01",
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({
+        model: process.env.ANTHROPIC_MODEL || "claude-sonnet-4-20250514",
+        max_tokens: 12000,
+        temperature: 0,
+        messages: [{ role: "user", content: prompt }]
+      }),
+      signal: AbortSignal.timeout(90_000)
+    });
+    if (!aiResponse.ok) {
+      console.error("Coding provider status:", aiResponse.status);
+      return res.status(502).json({ error: "تعذر على خدمة الذكاء الاصطناعي إعداد التعديل." });
+    }
+    const aiData = await aiResponse.json();
+    const raw = (aiData.content || []).filter(item => item.type === "text").map(item => item.text).join("\\n").trim();
+    const jsonText = raw.replace(/^\`\`\`(?:json)?\\s*/i, "").replace(/\\s*\`\`\`$/, "");
+    const proposal = JSON.parse(jsonText);
+    const changes = Array.isArray(proposal.changes) ? proposal.changes : [];
+    if (changes.length === 0) {
+      return res.status(200).json({ status: "no_changes", summary: String(proposal.summary || "لم يقترح الوكيل تعديلات.") });
+    }
+    if (changes.length > 3 || changes.some(change =>
+      !agentFiles.includes(change.path) ||
+      typeof change.content !== "string" ||
+      change.content.length > 60_000
+    )) {
+      return res.status(422).json({ error: "رفض الخادم اقتراحًا خارج حدود الملفات المسموحة." });
+    }
+
+    const branch = `agent/alexa-${Date.now()}`;
+    const base = await githubRequest(`/git/ref/heads/${encodeURIComponent(baseBranch)}`);
+    await githubRequest("/git/refs", {
+      method: "POST",
+      body: JSON.stringify({ ref: `refs/heads/${branch}`, sha: base.object.sha })
+    });
+
+    const changed = [];
+    for (const change of changes) {
+      const existing = await githubRequest(`/contents/${change.path}?ref=${encodeURIComponent(baseBranch)}`);
+      const updated = await githubRequest(`/contents/${change.path}`, {
+        method: "PUT",
+        body: JSON.stringify({
+          message: `Alexa agent: ${String(change.reason || task).slice(0, 100)}`,
+          content: Buffer.from(change.content, "utf8").toString("base64"),
+          sha: existing.sha,
+          branch
+        })
+      });
+      changed.push({ path: change.path, commit: updated.commit.sha });
+    }
+
+    await githubRequest("/actions/workflows/android-build.yml/dispatches", {
+      method: "POST",
+      body: JSON.stringify({ ref: branch })
+    });
+    const pull = await githubRequest("/pulls", {
+      method: "POST",
+      body: JSON.stringify({
+        title: `Alexa self-improvement: ${String(proposal.summary || task).slice(0, 100)}`,
+        body: [
+          "## اقتراح تطوير تلقائي من ألكسا",
+          "",
+          String(proposal.summary || "تعديلات مقترحة."),
+          "",
+          "### الملفات المعدلة",
+          ...changed.map(item => `- \`${item.path}\``),
+          "",
+          "تم تشغيل بناء Android على الفرع المقترح. راجع التغييرات ونتيجة البناء قبل الدمج."
+        ].join("\\n"),
+        head: branch,
+        base: baseBranch,
+        draft: true
+      })
+    });
+
+    return res.status(202).json({
+      status: "submitted",
+      summary: String(proposal.summary || "تم إعداد اقتراح التطوير."),
+      branch,
+      pull_request: pull.html_url,
+      changed_files: changed.map(item => item.path),
+      workflow: `https://github.com/${repository}/actions?query=branch%3A${encodeURIComponent(branch)}`
+    });
+  } catch (error) {
+    console.error("Agent development failed:", error?.message || "unknown");
+    return res.status(502).json({ error: "فشلت عملية التطوير قبل اكتمالها. راجع إعدادات الخادم وسجلاته." });
   }
 });
 
