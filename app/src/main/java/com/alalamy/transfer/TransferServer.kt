@@ -41,12 +41,16 @@ class TransferServer(
                 val input = s.getInputStream()
                 val headerBytes = ByteArrayOutputStream()
                 var matched = 0
-                val marker = byteArrayOf(13, 10, 13, 10)
+                val marker = intArrayOf(13, 10, 13, 10)
                 while (headerBytes.size() < 16384 && matched < 4) {
                     val b = input.read()
                     if (b < 0) return
                     headerBytes.write(b)
-                    if (b == marker[matched]) matched++ else matched = if (b == 13.toInt()) 1 else 0
+                    if (b == marker[matched]) matched++ else matched = if (b == 13) 1 else 0
+                }
+                if (matched < 4) {
+                    respond(s, 400, "Invalid headers")
+                    return
                 }
                 val headers = headerBytes.toString("ISO-8859-1")
                 val lines = headers.split("\r\n")
@@ -67,7 +71,7 @@ class TransferServer(
                 }
                 val length = lines.firstOrNull { it.startsWith("Content-Length:", true) }
                     ?.substringAfter(":")?.trim()?.toLongOrNull() ?: 0L
-                if (length < 0L || length > 1024L * 1024L * 1024L) {
+                if (length <= 0L || length > 1024L * 1024L * 1024L) {
                     respond(s, 400, "Invalid file size")
                     return
                 }
