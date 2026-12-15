@@ -337,9 +337,43 @@ class VoiceAgentActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     override fun onInit(statusCode: Int) {
         if (statusCode == TextToSpeech.SUCCESS) {
+            configureEgyptianVoice()
+            if (ttsReady) speak("أهلاً بيك! أنا مساعدتك الذكية من العالمي. قولي تحب أساعدك في إيه؟")
+        }
+    }
+
+    private fun configureEgyptianVoice() {
+        // Prefer an explicitly female Arabic/Egyptian voice when the installed
+        // Android TTS engine exposes one. Voice gender metadata is not standard,
+        // so names are checked best-effort and a local Arabic fallback is used.
+        val available = try { tts.voices.orEmpty() } catch (_: Exception) { emptySet() }
+        val arabic = available.filter { it.locale.language.equals("ar", true) }
+        val egyptian = arabic.filter { it.locale.country.equals("EG", true) }
+        val femaleMarkers = listOf("female", "woman", "feminine", "amira", "laila", "layla", "hoda", "sara")
+        val preferred = (egyptian + arabic)
+            .distinctBy { it.name }
+            .firstOrNull { voice ->
+                val name = voice.name.lowercase(Locale.ROOT)
+                femaleMarkers.any { marker -> name.contains(marker) }
+            }
+            ?: egyptian.firstOrNull()
+            ?: arabic.firstOrNull()
+
+        try {
+            if (preferred != null) {
+                tts.voice = preferred
+                ttsReady = true
+            } else {
+                val result = tts.setLanguage(Locale("ar", "EG"))
+                ttsReady = result != TextToSpeech.LANG_MISSING_DATA &&
+                    result != TextToSpeech.LANG_NOT_SUPPORTED
+            }
+            tts.setPitch(1.12f)
+            tts.setSpeechRate(0.94f)
+        } catch (_: Exception) {
             val result = tts.setLanguage(Locale("ar", "EG"))
-            ttsReady = result != TextToSpeech.LANG_MISSING_DATA && result != TextToSpeech.LANG_NOT_SUPPORTED
-            if (ttsReady) speak("أهلاً بك في مساعد العالمي الذكي. قول لي عايز تعمل إيه.")
+            ttsReady = result != TextToSpeech.LANG_MISSING_DATA &&
+                result != TextToSpeech.LANG_NOT_SUPPORTED
         }
     }
 
