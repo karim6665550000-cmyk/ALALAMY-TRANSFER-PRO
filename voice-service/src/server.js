@@ -113,8 +113,10 @@ const baseBranch = "rebuild/android-native-v1";
 function authorizedAgentRequest(req) {
   const expected = process.env.AGENT_API_TOKEN || "";
   const supplied = (req.get("authorization") || "").replace(/^Bearer\s+/i, "");
-  if (!expected || !supplied || expected.length !== supplied.length) return false;
-  return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(supplied));
+  const expectedBytes = Buffer.from(expected);
+  const suppliedBytes = Buffer.from(supplied);
+  if (!expected || !supplied || expectedBytes.length !== suppliedBytes.length) return false;
+  return crypto.timingSafeEqual(expectedBytes, suppliedBytes);
 }
 
 async function githubRequest(path, options = {}) {
