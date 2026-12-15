@@ -322,6 +322,7 @@ class VoiceAgentActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com")))
             }
             normalized.contains("إيقاف الصوت") || normalized.contains("اسكت") -> {
+                cloudVoicePlayer.stop()
                 if (ttsReady) tts.stop()
                 showMessage("تم إيقاف الصوت.")
             }
