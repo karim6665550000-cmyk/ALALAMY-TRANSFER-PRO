@@ -1,15 +1,19 @@
 package com.alalamy.transfer
 
 import android.Manifest
-import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.wifi.WifiManager
 import android.os.Bundle
 import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
@@ -20,62 +24,175 @@ import java.util.Locale
 class VoiceAgentActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private lateinit var output: TextView
     private lateinit var commandInput: EditText
+    private lateinit var statusLabel: TextView
     private lateinit var tts: TextToSpeech
     private var speech: SpeechRecognizer? = null
     private val audioPermissionRequest = 7301
     private var ttsReady = false
 
+    private val bg = Color.rgb(7, 17, 30)
+    private val panel = Color.rgb(16, 31, 49)
+    private val panelSoft = Color.rgb(22, 42, 62)
+    private val mint = Color.rgb(42, 218, 192)
+    private val gold = Color.rgb(238, 190, 103)
+    private val white = Color.rgb(244, 248, 252)
+    private val muted = Color.rgb(151, 172, 193)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         tts = TextToSpeech(this, this)
+        window.statusBarColor = bg
+        window.navigationBarColor = bg
+        window.decorView.layoutDirection = View.LAYOUT_DIRECTION_RTL
+
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24, 24, 24, 24)
+            setPadding(dp(20), dp(18), dp(20), dp(28))
+            setBackgroundColor(bg)
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
-        val title = TextView(this).apply {
-            text = "ALALAMY AI — المساعد الصوتي"
-            textSize = 22f
-            setPadding(0, 0, 0, 16)
+
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
-        output = TextView(this).apply {
-            text = "اتكلم أو اكتب أمرًا. أقدر أفتح إعدادات Wi‑Fi وأبحث على الإنترنت وأفحص الاتصال."
-            textSize = 16f
-            setPadding(0, 12, 0, 18)
+        val brand = column().apply {
+            addView(label("ALALAMY", 13f, mint, true))
+            addView(label("SMART ASSISTANT", 10f, muted, false))
         }
+        val back = pillButton("رجوع", panelSoft, white).apply {
+            setOnClickListener { finish() }
+        }
+        top.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        top.addView(back, wrapParams())
+        root.addView(top, fullParams())
+
+        val hero = column().apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(18), dp(24), dp(18), dp(22))
+            background = rounded(panel, 26)
+        }
+        val orb = FrameLayout(this).apply {
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(26, 111, 112), Color.rgb(18, 48, 68))).apply {
+                shape = GradientDrawable.OVAL
+                setStroke(dp(2), mint)
+            }
+        }
+        val orbIcon = TextView(this).apply {
+            text = "✦"
+            textSize = 48f
+            setTextColor(mint)
+            gravity = Gravity.CENTER
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        orb.addView(orbIcon, FrameLayout.LayoutParams(-1, -1))
+        hero.addView(orb, LinearLayout.LayoutParams(dp(104), dp(104)).apply { bottomMargin = dp(14) })
+        hero.addView(label("مساعد العالمي الذكي", 22f, white, true))
+        hero.addView(label("اتكلم معايا أو اكتب طلبك", 13f, muted, false).apply {
+            setPadding(0, dp(6), 0, dp(12))
+        })
+        statusLabel = label("●  جاهز للمساعدة", 12f, mint, true).apply {
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            background = rounded(Color.rgb(17, 61, 62), 30)
+        }
+        hero.addView(statusLabel)
+        root.addView(hero, fullParams().apply { topMargin = dp(22) })
+
+        val responseCard = column().apply {
+            setPadding(dp(16), dp(15), dp(16), dp(16))
+            background = rounded(panel, 20)
+        }
+        val responseHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        responseHeader.addView(label("المحادثة", 15f, white, true),
+            LinearLayout.LayoutParams(0, -2, 1f))
+        responseHeader.addView(label("ALALAMY AI", 10f, mint, true))
+        responseCard.addView(responseHeader)
+        output = label("أهلاً بيك! أنا مساعدك الذكي. أقدر أساعدك في البحث على الإنترنت وفتح إعدادات الاتصال وفحص شبكة Wi‑Fi.", 15f, white, false).apply {
+            setLineSpacing(dp(4).toFloat(), 1f)
+            setPadding(0, dp(14), 0, dp(2))
+        }
+        responseCard.addView(output, fullParams())
+        root.addView(responseCard, fullParams().apply { topMargin = dp(14) })
+
+        val inputCard = column().apply {
+            setPadding(dp(14), dp(13), dp(14), dp(14))
+            background = rounded(panel, 20)
+        }
+        inputCard.addView(label("اكتب رسالتك", 13f, muted, true))
         commandInput = EditText(this).apply {
-            hint = "اكتب الأمر هنا..."
+            hint = "مثال: افتح إعدادات الواي فاي"
+            textSize = 14f
+            setTextColor(white)
+            setHintTextColor(Color.rgb(112, 135, 157))
+            setPadding(dp(13), dp(12), dp(13), dp(12))
             maxLines = 3
+            background = rounded(panelSoft, 13)
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
-        val voiceButton = Button(this).apply {
-            text = "🎙 تحدث الآن"
+        inputCard.addView(commandInput, fullParams().apply { topMargin = dp(9) })
+
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val voiceButton = pillButton("🎙  تحدث الآن", mint, Color.rgb(5, 28, 35), true).apply {
             setOnClickListener { startVoiceInput() }
         }
-        val runButton = Button(this).apply {
-            text = "تنفيذ الأمر"
+        val runButton = pillButton("إرسال  ➤", gold, Color.rgb(39, 29, 13), true).apply {
             setOnClickListener { executeCommand(commandInput.text?.toString().orEmpty()) }
         }
-        val stopButton = Button(this).apply {
-            text = "إيقاف الصوت"
-            setOnClickListener { if (ttsReady) tts.stop() }
+        actions.addView(voiceButton, LinearLayout.LayoutParams(0, dp(50), 1f).apply { marginEnd = dp(7) })
+        actions.addView(runButton, LinearLayout.LayoutParams(0, dp(50), 1f).apply { marginStart = dp(7) })
+        inputCard.addView(actions, fullParams().apply { topMargin = dp(12) })
+        root.addView(inputCard, fullParams().apply { topMargin = dp(14) })
+
+        val footer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
-        root.addView(title, fullWidth())
-        root.addView(output, fullWidth())
-        root.addView(commandInput, fullWidth())
-        root.addView(voiceButton, fullWidth())
-        root.addView(runButton, fullWidth())
-        root.addView(stopButton, fullWidth())
-        setContentView(ScrollView(this).apply { addView(root) })
+        val stopButton = pillButton("إيقاف الصوت", panelSoft, muted).apply {
+            setOnClickListener {
+                if (ttsReady) tts.stop()
+                showMessage("تم إيقاف الصوت.")
+            }
+        }
+        footer.addView(label("خصوصيتك أولاً • الأوامر تنفذ بعد طلبك", 10f, muted, false),
+            LinearLayout.LayoutParams(0, -2, 1f))
+        footer.addView(stopButton, wrapParams())
+        root.addView(footer, fullParams().apply { topMargin = dp(13) })
+
+        val scroll = ScrollView(this).apply {
+            setFillViewport(true)
+            isVerticalScrollBarEnabled = false
+            addView(root)
+            setBackgroundColor(bg)
+        }
+        setContentView(scroll)
+
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            output.text = "التعرف الصوتي غير متاح على هذا الجهاز. تقدر تكتب الأوامر بدل الكلام."
+            statusLabel.text = "●  الكتابة متاحة — التعرف الصوتي غير متاح"
+            statusLabel.setTextColor(gold)
         } else {
             speech = SpeechRecognizer.createSpeechRecognizer(this).also { recognizer ->
                 recognizer.setRecognitionListener(object : android.speech.RecognitionListener {
-                    override fun onReadyForSpeech(params: Bundle?) { showMessage("سامعك، اتكلم الآن.") }
+                    override fun onReadyForSpeech(params: Bundle?) {
+                        statusLabel.text = "●  سامعك... اتكلم الآن"
+                        showMessage("سامعك، اتكلم الآن.")
+                    }
                     override fun onBeginningOfSpeech() {}
                     override fun onRmsChanged(rmsdB: Float) {}
                     override fun onBufferReceived(buffer: ByteArray?) {}
-                    override fun onEndOfSpeech() {}
-                    override fun onError(error: Int) { showMessage("ماقدرتش أتعرف على الكلام. جرّب تاني أو اكتب الأمر.") }
+                    override fun onEndOfSpeech() {
+                        statusLabel.text = "●  جاري فهم كلامك"
+                    }
+                    override fun onError(error: Int) {
+                        statusLabel.text = "●  جاهز للمساعدة"
+                        showMessage("ماقدرتش أتعرف على الكلام. جرّب تاني أو اكتب الأمر.")
+                    }
                     override fun onResults(results: Bundle?) {
                         val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
                         runOnUiThread {
@@ -90,7 +207,45 @@ class VoiceAgentActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun fullWidth() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun rounded(color: Int, radius: Int): GradientDrawable =
+        GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = dp(radius).toFloat()
+        }
+
+    private fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+    private fun label(textValue: String, size: Float, color: Int, bold: Boolean) =
+        TextView(this).apply {
+            text = textValue
+            textSize = size
+            setTextColor(color)
+            if (bold) setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+    private fun fullParams() = LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+    )
+
+    private fun wrapParams() = LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+    )
+
+    private fun pillButton(textValue: String, color: Int, textColor: Int, bold: Boolean = false) =
+        TextView(this).apply {
+            text = textValue
+            textSize = 13f
+            setTextColor(textColor)
+            gravity = Gravity.CENTER
+            if (bold) setTypeface(typeface, Typeface.BOLD)
+            setPadding(dp(15), dp(11), dp(15), dp(11))
+            background = rounded(color, 14)
+            isClickable = true
+            isFocusable = true
+        }
 
     private fun startVoiceInput() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -184,7 +339,7 @@ class VoiceAgentActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         if (statusCode == TextToSpeech.SUCCESS) {
             val result = tts.setLanguage(Locale("ar", "EG"))
             ttsReady = result != TextToSpeech.LANG_MISSING_DATA && result != TextToSpeech.LANG_NOT_SUPPORTED
-            if (ttsReady) speak("أهلاً بك في المساعد الصوتي. قول لي عايز تعمل إيه.")
+            if (ttsReady) speak("أهلاً بك في مساعد العالمي الذكي. قول لي عايز تعمل إيه.")
         }
     }
 
