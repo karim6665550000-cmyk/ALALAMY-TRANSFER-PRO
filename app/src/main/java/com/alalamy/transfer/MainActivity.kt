@@ -27,6 +27,7 @@ import java.util.concurrent.Executors
 class MainActivity : AppCompatActivity() {
     private lateinit var status: TextView
     private lateinit var qrImage: ImageView
+    private lateinit var receiverQrCard: LinearLayout
     private lateinit var receiveButton: Button
     private lateinit var sendButton: Button
     private var server: TransferServer? = null
@@ -331,6 +332,7 @@ class MainActivity : AppCompatActivity() {
             }
             qrImage.setImageBitmap(bmp)
             qrImage.visibility = View.VISIBLE
+            receiverQrCard.visibility = View.VISIBLE
             setStatus("جهازك جاهز للاستقبال — $ip")
         } catch (e: Exception) {
             setStatus("تعذر إنشاء QR: ${e.message}")
