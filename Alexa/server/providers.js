@@ -40,9 +40,9 @@ function normalizeMessages(messages) {
   return clean;
 }
 
-async function callOpenAI(messages) {
+async function callOpenAI(messages, signal) {
   const response = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST',
+    method: 'POST', signal,
     headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ model: CONFIG.openai.model, messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...messages], temperature: 0.7 })
   });
@@ -51,9 +51,9 @@ async function callOpenAI(messages) {
   return data.choices?.[0]?.message?.content || '';
 }
 
-async function callAnthropic(messages) {
+async function callAnthropic(messages, signal) {
   const response = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
+    method: 'POST', signal,
     headers: { 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
     body: JSON.stringify({ model: CONFIG.anthropic.model, max_tokens: 1400, system: SYSTEM_PROMPT, messages })
   });
@@ -62,11 +62,11 @@ async function callAnthropic(messages) {
   return (data.content || []).filter(part => part.type === 'text').map(part => part.text).join('\n');
 }
 
-async function callGemini(messages) {
+async function callGemini(messages, signal) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${CONFIG.gemini.model}:generateContent?key=${encodeURIComponent(process.env.GEMINI_API_KEY)}`;
   const contents = messages.map(item => ({ role: item.role === 'assistant' ? 'model' : 'user', parts: [{ text: item.content }] }));
   const response = await fetch(url, {
-    method: 'POST',
+    method: 'POST', signal,
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] }, contents, generationConfig: { temperature: 0.7, maxOutputTokens: 1400 } })
   });
@@ -85,12 +85,8 @@ export async function chatWithAssistant({ messages, provider = 'auto' }) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 30000);
   try {
-    // fetch timeout is applied per request through the signal below.
     const call = selected === 'openai' ? callOpenAI : selected === 'anthropic' ? callAnthropic : callGemini;
-    const reply = await Promise.race([
-      call(clean, controller.signal),
-      new Promise((_, reject) => controller.signal.addEventListener('abort', () => reject(Object.assign(new Error('Provider timeout'), { statusCode: 504 })), { once: true }))
-    ]);
+    const reply = await call(clean, controller.signal);
     if (!reply.trim()) throw Object.assign(new Error('مزود الذكاء الاصطناعي رجّع ردًا فارغًا.'), { statusCode: 502 });
     return { reply, provider: selected, task: classifyTask(clean) };
   } catch (error) {
