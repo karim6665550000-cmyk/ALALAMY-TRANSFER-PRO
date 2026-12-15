@@ -67,7 +67,7 @@ class TransferServer(
                 }
                 val length = lines.firstOrNull { it.startsWith("Content-Length:", true) }
                     ?.substringAfter(":")?.trim()?.toLongOrNull() ?: 0L
-                if (length <= 0L || length > 1024L * 1024L * 1024L) {
+                if (length < 0L || length > 1024L * 1024L * 1024L) {
                     respond(s, 400, "Invalid file size")
                     return
                 }
