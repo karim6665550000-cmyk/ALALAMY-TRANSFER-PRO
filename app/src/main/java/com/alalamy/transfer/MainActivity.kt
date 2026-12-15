@@ -112,8 +112,9 @@ class MainActivity : AppCompatActivity() {
         val token = ByteArray(18).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
         receiverToken = token
         server?.stop()
-        server = TransferServer(port, token) { message -> runOnUiThread { setStatus(message) } }
-        pool.execute { server?.start() }
+        val newServer = TransferServer(port, token) { message -> runOnUiThread { setStatus(message) } }
+        server = newServer
+        pool.execute { newServer.start() }
         val payload = "http://$ip:$port/?token=$token"
         try {
             val matrix = MultiFormatWriter().encode(payload, BarcodeFormat.QR_CODE, 640, 640)
@@ -187,7 +188,7 @@ class MainActivity : AppCompatActivity() {
                 connection.requestMethod = "POST"
                 connection.doOutput = true
                 connection.connectTimeout = 10000
-                connection.readTimeout = 30000
+                connection.readTimeout = 300000
                 connection.setFixedLengthStreamingMode(fileSize)
                 connection.setRequestProperty("Content-Type", "application/octet-stream")
                 contentResolver.openInputStream(uri)?.use { input -> connection.outputStream.use { output -> input.copyTo(output) } }
@@ -211,7 +212,13 @@ class MainActivity : AppCompatActivity() {
                 if (i >= 0 && !c.isNull(i)) return c.getLong(i)
             }
         }
-        return -1L
+        return try {
+            contentResolver.openAssetFileDescriptor(uri, "r")?.use { descriptor ->
+                descriptor.length.takeIf { it >= 0L } ?: -1L
+            } ?: -1L
+        } catch (_: Exception) {
+            -1L
+        }
     }
 
     private fun queryName(uri: Uri): String {
