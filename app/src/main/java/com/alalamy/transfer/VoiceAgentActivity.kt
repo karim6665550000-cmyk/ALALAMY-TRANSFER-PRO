@@ -394,7 +394,7 @@ class VoiceAgentActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                                 "submitted" -> {
                                     val summary = result.optString("summary", "تم إرسال اقتراح التطوير.")
                                     val pr = result.optString("pull_request")
-                                    output.text = "$summary\\n\\nطلب المراجعة: $pr\\n\\nالبناء بدأ على GitHub. راجع النتيجة قبل دمج أي تغيير."
+                                    output.text = "$summary\n\nطلب المراجعة: $pr\n\nالبناء بدأ على GitHub. راجع النتيجة قبل دمج أي تغيير."
                                     speak("جهزت اقتراح التطوير ورفعته للمراجعة. البناء بدأ، ومش هادمج أي تغيير تلقائيًا.")
                                 }
                                 "no_changes" -> speak(result.optString("summary", "ملقتش تعديل مناسب أطبقه."))
