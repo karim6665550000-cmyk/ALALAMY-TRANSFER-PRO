@@ -101,6 +101,11 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { showAgentDialog() }
         }
         root.addView(agentButton, match())
+        val voiceButton = Button(this).apply {
+            text = "🎙 المساعد الصوتي وتنفيذ الأوامر"
+            setOnClickListener { startActivity(Intent(this@MainActivity, VoiceAgentActivity::class.java)) }
+        }
+        root.addView(voiceButton, match())
         root.addView(qrImage, LinearLayout.LayoutParams(260, 260).apply { gravity = Gravity.CENTER; topMargin = 18 })
         root.addView(hint, match())
         setContentView(root)
