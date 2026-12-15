@@ -53,7 +53,7 @@ export default function App() {
     setMessages(history);
     setInput('');
     setError('');
-    const openMatch = text.match(/(?:افتح|فتح)\\s+(?:الرابط\\s+)?(https:\\/\\/\\S+)/i);
+    const openMatch = text.match(/(?:افتح|فتح)\s+(?:الرابط\s+)?(https:\/\/\S+)/i);
     if (openMatch) {
       try {
         const prepared = await fetch('/api/actions/prepare', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'open_url', url: openMatch[1].replace(/[،,.]+$/, '') }) });
