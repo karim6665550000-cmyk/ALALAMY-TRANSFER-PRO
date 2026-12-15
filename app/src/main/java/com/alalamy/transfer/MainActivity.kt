@@ -112,14 +112,29 @@ class MainActivity : AppCompatActivity() {
         val token = ByteArray(18).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
         receiverToken = token
         server?.stop()
-        val newServer = TransferServer(port, token) { message -> runOnUiThread { setStatus(message) } }
+        qrImage.visibility = View.GONE
+        setStatus("جاري تجهيز الاستقبال...")
+        val newServer = TransferServer(port, token) { message ->
+            runOnUiThread {
+                if (message == "الاستقبال يعمل — امسح رمز QR من الجهاز الآخر") {
+                    showReceiverQr(ip, token)
+                } else {
+                    setStatus(message)
+                }
+            }
+        }
         server = newServer
         pool.execute { newServer.start() }
+    }
+
+    private fun showReceiverQr(ip: String, token: String) {
         val payload = "http://$ip:$port/?token=$token"
         try {
             val matrix = MultiFormatWriter().encode(payload, BarcodeFormat.QR_CODE, 640, 640)
             val bmp = Bitmap.createBitmap(640, 640, Bitmap.Config.RGB_565)
-            for (x in 0 until 640) for (y in 0 until 640) bmp.setPixel(x, y, if (matrix[x, y]) Color.BLACK else Color.WHITE)
+            for (x in 0 until 640) for (y in 0 until 640) {
+                bmp.setPixel(x, y, if (matrix[x, y]) Color.BLACK else Color.WHITE)
+            }
             qrImage.setImageBitmap(bmp)
             qrImage.visibility = View.VISIBLE
             setStatus("جهازك جاهز للاستقبال — $ip")
