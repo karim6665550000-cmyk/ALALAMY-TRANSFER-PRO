@@ -2,9 +2,10 @@ import express from 'express';
 import { resolve } from 'node:path';
 import { createStore } from './store.js';
 import { createImprovementEngine } from './self-improvement.js';
+import { chatWithAssistant, getProviderStatus } from './providers.js';
 
 const app = express();
-app.use(express.json({ limit: '16kb' }));
+app.use(express.json({ limit: '32kb' }));
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
@@ -22,7 +23,18 @@ function requireOwner(req, res, next) {
   next();
 }
 
-app.get('/api/health', (_req, res) => res.json({ status: 'ok', service: 'alexa-self-improvement', mode: 'approval-gated-queue' }));
+app.get('/api/health', (_req, res) => res.json({ status: 'ok', service: 'alexa-assistant', mode: 'provider-chat-and-approval-gated-tools' }));
+app.get('/api/providers', (_req, res) => res.json({ providers: getProviderStatus() }));
+
+app.post('/api/chat', async (req, res) => {
+  try {
+    const result = await chatWithAssistant(req.body || {});
+    res.json(result);
+  } catch (error) {
+    const status = error.statusCode || 500;
+    res.status(status).json({ error: status >= 500 ? 'تعذر إكمال الطلب حاليًا. راجع إعدادات مزود الذكاء الاصطناعي على الخادم.' : error.message });
+  }
+});
 
 app.post('/api/improvement/feedback', (req, res) => {
   try { res.status(201).json({ feedback: engine.addFeedback(req.body || {}) }); }
@@ -63,4 +75,4 @@ app.use((error, _req, res, _next) => {
 });
 
 const port = Number(process.env.PORT || 8787);
-app.listen(port, () => console.log(`Alexa improvement API listening on ${port}`));
+app.listen(port, () => console.log(`Alexa API listening on port ${port}`));
