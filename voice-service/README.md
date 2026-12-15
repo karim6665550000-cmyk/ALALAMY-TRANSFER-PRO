@@ -49,3 +49,36 @@ curl -X POST http://localhost:8080/api/tts \
 
 ## ربط Android
 بعد نشر الخادم على عنوان HTTPS، يضبط عنوان `/api/tts` في إعدادات بناء Android. لا تستخدم عنوان HTTP عام، ولا تضع مفتاح Azure في التطبيق.
+
+## وكيل التطوير الذاتي لألكسا
+
+الواجهة `POST /api/agent/develop` تستقبل طلب تطوير، وترسل ملفات محددة إلى Claude، ثم تنشئ فرعًا منفصلًا وطلب مراجعة Draft على GitHub وتشغّل Workflow بناء Android. لا يتم الدمج إلى فرع التطوير الأساسي أو `main` تلقائيًا.
+
+مثال طلب:
+
+```http
+POST /api/agent/develop
+Authorization: Bearer YOUR_AGENT_API_TOKEN
+Content-Type: application/json
+
+{"task":"حسّن شاشة ألكسا وأصلح مشكلة محددة"}
+```
+
+### متغيرات الخادم المطلوبة
+
+- `ANTHROPIC_API_KEY`: مفتاح Claude API.
+- `GITHUB_TOKEN`: رمز GitHub محفوظ على الخادم فقط، بصلاحيات Contents (read/write)، Pull requests (write)، وActions (write).
+- `AGENT_API_TOKEN`: رمز عشوائي طويل (32 بايت أو أكثر) لحماية نقطة التطوير.
+- `GITHUB_REPOSITORY`: اختياري؛ الافتراضي هو `karim6665550000-cmyk/ALALAMY-TRANSFER-PRO`.
+- `ANTHROPIC_MODEL`: اختياري؛ الافتراضي `claude-sonnet-4-20250514`.
+
+لا تضع أيًا من هذه المفاتيح داخل APK أو ملفات المستودع. أضفها في Secrets/Environment Variables على منصة استضافة خدمة Node. اضبط أيضًا GitHub Actions Variable باسم `VOICE_API_BASE_URL` على عنوان HTTPS الأساسي للخدمة حتى يصل التطبيق إليها.
+
+عند قول «طوّري نفسك»، يطلب التطبيق رمز الوصول في نافذة مخفية، ويرسله للطلب الحالي فقط ولا يحفظه. ضع نفس قيمة `AGENT_API_TOKEN` في إعدادات الخادم. حد الطلبات حاليًا طلبان في الساعة، والوكيل مقيد بملفات Kotlin الخاصة بألكسا وملف التوثيق. راجع طلب المراجعة ونتيجة البناء قبل قبول أي تغيير.
+
+### حدود مهمة
+
+- نقطة التطوير لا تعمل قبل نشر خدمة Node على HTTPS وإعداد المتغيرات السابقة.
+- رمز GitHub ومفتاح Claude لا يغادران الخادم.
+- التعديلات تُرفع إلى فرع `agent/alexa-*` وطلب مراجعة Draft؛ لا يوجد دمج تلقائي.
+- يجب أن يكون رمز GitHub محدود الصلاحيات، ويمكن إلغاؤه من GitHub في أي وقت.
