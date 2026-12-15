@@ -182,10 +182,13 @@ class MainActivity : AppCompatActivity() {
             try {
                 val name = queryName(uri)
                 val connection = URL("http://${pendingHost}:$port/upload?token=${pendingToken}&name=${URLEncoder.encode(name, "UTF-8")}").openConnection() as HttpURLConnection
+                val fileSize = querySize(uri)
+                if (fileSize < 0L) throw IOException("تعذر تحديد حجم الملف")
                 connection.requestMethod = "POST"
                 connection.doOutput = true
                 connection.connectTimeout = 10000
                 connection.readTimeout = 30000
+                connection.setFixedLengthStreamingMode(fileSize)
                 connection.setRequestProperty("Content-Type", "application/octet-stream")
                 contentResolver.openInputStream(uri)?.use { input -> connection.outputStream.use { output -> input.copyTo(output) } }
                     ?: throw IOException("تعذر قراءة الملف")
@@ -199,6 +202,16 @@ class MainActivity : AppCompatActivity() {
             }
         }
         runOnUiThread { setStatus("اكتمل الإرسال: $sent من ${uris.size} ملف") }
+    }
+
+    private fun querySize(uri: Uri): Long {
+        contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)?.use { c ->
+            if (c.moveToFirst()) {
+                val i = c.getColumnIndex(android.provider.OpenableColumns.SIZE)
+                if (i >= 0 && !c.isNull(i)) return c.getLong(i)
+            }
+        }
+        return -1L
     }
 
     private fun queryName(uri: Uri): String {
