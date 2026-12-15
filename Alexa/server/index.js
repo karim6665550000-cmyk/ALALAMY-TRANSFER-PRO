@@ -22,7 +22,7 @@ function requireOwner(req, res, next) {
   next();
 }
 
-app.get('/api/health', (_req, res) => res.json({ status: 'ok', service: 'alexa-self-improvement', mode: 'proposal-only' }));
+app.get('/api/health', (_req, res) => res.json({ status: 'ok', service: 'alexa-self-improvement', mode: 'approval-gated-queue' }));
 
 app.post('/api/improvement/feedback', (req, res) => {
   try { res.status(201).json({ feedback: engine.addFeedback(req.body || {}) }); }
@@ -31,16 +31,29 @@ app.post('/api/improvement/feedback', (req, res) => {
 
 app.get('/api/improvement/feedback', requireOwner, (_req, res) => res.json({ feedback: engine.listFeedback() }));
 app.get('/api/improvement/proposals', requireOwner, (_req, res) => res.json({ proposals: engine.listProposals() }));
+app.get('/api/improvement/implementation-requests', requireOwner, (_req, res) => res.json({ requests: engine.listImplementationRequests() }));
 
 app.post('/api/improvement/proposals', requireOwner, (req, res) => {
   try { res.status(201).json({ proposal: engine.createProposal(req.body || {}) }); }
   catch (error) { res.status(400).json({ error: error.message }); }
 });
 
+app.post('/api/improvement/plan', requireOwner, (req, res) => {
+  try { res.status(201).json({ proposal: engine.planFromFeedback(req.body || {}) }); }
+  catch (error) { res.status(400).json({ error: error.message }); }
+});
+
 app.post('/api/improvement/proposals/:id/approve', requireOwner, (req, res) => {
   try {
     const proposal = engine.approveProposal(req.params.id, req.body?.confirm === true);
-    res.json({ proposal, nextStep: 'Manual code review and CI are still required. No files were changed or deployed.' });
+    res.json({ proposal, nextStep: 'A separate implementation request requires another explicit owner confirmation.' });
+  } catch (error) { res.status(400).json({ error: error.message }); }
+});
+
+app.post('/api/improvement/proposals/:id/request-implementation', requireOwner, (req, res) => {
+  try {
+    const request = engine.requestImplementation(req.params.id, req.body?.confirm === true);
+    res.status(202).json({ request, nextStep: 'Queued for a future isolated worker. No code has been changed or executed.' });
   } catch (error) { res.status(400).json({ error: error.message }); }
 });
 
