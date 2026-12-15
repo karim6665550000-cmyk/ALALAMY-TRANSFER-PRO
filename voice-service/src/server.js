@@ -103,7 +103,6 @@ const agentLimiter = rateLimit({
 const agentFiles = [
   "app/src/main/java/com/alalamy/transfer/VoiceAgentActivity.kt",
   "app/src/main/java/com/alalamy/transfer/CloudVoicePlayer.kt",
-  "voice-service/README.md",
   "voice-service/README.md"
 ];
 const githubApi = "https://api.github.com";
