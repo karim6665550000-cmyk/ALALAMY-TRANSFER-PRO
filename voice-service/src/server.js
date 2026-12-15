@@ -103,9 +103,8 @@ const agentLimiter = rateLimit({
 const agentFiles = [
   "app/src/main/java/com/alalamy/transfer/VoiceAgentActivity.kt",
   "app/src/main/java/com/alalamy/transfer/CloudVoicePlayer.kt",
-  "voice-service/src/server.js",
   "voice-service/README.md",
-  "voice-service/package.json"
+  "voice-service/README.md"
 ];
 const githubApi = "https://api.github.com";
 const repository = process.env.GITHUB_REPOSITORY || "karim6665550000-cmyk/ALALAMY-TRANSFER-PRO";
@@ -113,7 +112,7 @@ const baseBranch = "rebuild/android-native-v1";
 
 function authorizedAgentRequest(req) {
   const expected = process.env.AGENT_API_TOKEN || "";
-  const supplied = (req.get("authorization") || "").replace(/^Bearer\\s+/i, "");
+  const supplied = (req.get("authorization") || "").replace(/^Bearer\s+/i, "");
   if (!expected || !supplied || expected.length !== supplied.length) return false;
   return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(supplied));
 }
@@ -166,7 +165,7 @@ app.post("/api/agent/develop", agentLimiter, async (req, res) => {
       "You are a cautious coding agent for the ALALAMY-TRANSFER-PRO Android project.",
       "Return ONLY valid JSON with this exact shape: {\\"summary\\":string,\\"changes\\":[{\\"path\\":string,\\"content\\":string,\\"reason\\":string}]}",
       "Make the smallest complete changes needed for the user's task. Use only these existing paths:",
-      agentFiles.join("\\n"),
+      agentFiles.join("\n"),
       "Never modify CI workflows, Gradle files, manifests, permissions, secrets, authentication, or files outside this allowlist.",
       "Do not add telemetry, tracking, hidden behavior, destructive actions, or arbitrary command execution.",
       "Keep Android network operations off the UI thread. Preserve Egyptian Arabic UI wording.",
@@ -174,7 +173,7 @@ app.post("/api/agent/develop", agentLimiter, async (req, res) => {
       "If the task is unsafe, impossible, or requires unavailable credentials, return an empty changes array and explain in summary.",
       "User request: " + task,
       "Current source files (JSON): " + JSON.stringify(files)
-    ].join("\\n\\n");
+    ].join("\n\n");
 
     const aiResponse = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
@@ -196,8 +195,8 @@ app.post("/api/agent/develop", agentLimiter, async (req, res) => {
       return res.status(502).json({ error: "تعذر على خدمة الذكاء الاصطناعي إعداد التعديل." });
     }
     const aiData = await aiResponse.json();
-    const raw = (aiData.content || []).filter(item => item.type === "text").map(item => item.text).join("\\n").trim();
-    const jsonText = raw.replace(/^\`\`\`(?:json)?\\s*/i, "").replace(/\\s*\`\`\`$/, "");
+    const raw = (aiData.content || []).filter(item => item.type === "text").map(item => item.text).join("\n").trim();
+    const jsonText = raw.replace(/^\`\`\`(?:json)?\s*/i, "").replace(/\s*\`\`\`$/, "");
     const proposal = JSON.parse(jsonText);
     const changes = Array.isArray(proposal.changes) ? proposal.changes : [];
     if (changes.length === 0) {
@@ -212,7 +211,7 @@ app.post("/api/agent/develop", agentLimiter, async (req, res) => {
     }
 
     const branch = `agent/alexa-${Date.now()}`;
-    const base = await githubRequest(`/git/ref/heads/${encodeURIComponent(baseBranch)}`);
+    const base = await githubRequest(`/git/ref/heads/${baseBranch}`);
     await githubRequest("/git/refs", {
       method: "POST",
       body: JSON.stringify({ ref: `refs/heads/${branch}`, sha: base.object.sha })
@@ -250,7 +249,7 @@ app.post("/api/agent/develop", agentLimiter, async (req, res) => {
           ...changed.map(item => `- \`${item.path}\``),
           "",
           "تم تشغيل بناء Android على الفرع المقترح. راجع التغييرات ونتيجة البناء قبل الدمج."
-        ].join("\\n"),
+        ].join("\n"),
         head: branch,
         base: baseBranch,
         draft: true
