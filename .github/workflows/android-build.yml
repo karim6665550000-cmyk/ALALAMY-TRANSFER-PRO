@@ -24,6 +24,8 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Build debug APK
+        env:
+          VOICE_API_BASE_URL: ${{ vars.VOICE_API_BASE_URL }}
         run: gradle :app:assembleDebug --stacktrace
       - name: Upload APK
         uses: actions/upload-artifact@v4
