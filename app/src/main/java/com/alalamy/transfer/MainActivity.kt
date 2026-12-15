@@ -96,9 +96,99 @@ class MainActivity : AppCompatActivity() {
         root.addView(status, match())
         root.addView(receiveButton, match())
         root.addView(sendButton, match())
+        val agentButton = Button(this).apply {
+            text = "ALALAMY AI AGENT — المساعد الذكي"
+            setOnClickListener { showAgentDialog() }
+        }
+        root.addView(agentButton, match())
         root.addView(qrImage, LinearLayout.LayoutParams(260, 260).apply { gravity = Gravity.CENTER; topMargin = 18 })
         root.addView(hint, match())
         setContentView(root)
+    }
+
+
+    private fun showAgentDialog() {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(20, 12, 20, 8)
+        }
+        val conversation = TextView(this).apply {
+            text = "ALALAMY AI AGENT\\nأهلاً بك. أقدر أفحص الاتصال وأساعدك في تشغيل الإرسال والاستقبال."
+            textSize = 15f
+            setTextColor(Color.rgb(20, 35, 50))
+            setPadding(8, 8, 8, 16)
+        }
+        val input = EditText(this).apply {
+            hint = "اكتب سؤالك أو الأمر..."
+            minLines = 1
+            maxLines = 3
+        }
+        val send = Button(this).apply { text = "إرسال للمساعد" }
+        val diagnose = Button(this).apply { text = "فحص الاتصال الآن" }
+        val receive = Button(this).apply { text = "تشغيل الاستقبال" }
+        val scan = Button(this).apply { text = "مسح QR للإرسال" }
+        panel.addView(conversation, match())
+        panel.addView(input, match())
+        panel.addView(send, match())
+        panel.addView(diagnose, match())
+        panel.addView(receive, match())
+        panel.addView(scan, match())
+        val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("ALALAMY AI AGENT")
+            .setView(panel)
+            .setNegativeButton("إغلاق", null)
+            .create()
+
+        fun appendAgentReply(question: String) {
+            val q = question.trim().lowercase()
+            val ip = wifiIp()
+            val reply = when {
+                q.isBlank() -> "اكتب سؤالك الأول."
+                q.contains("فحص") || q.contains("اتصال") || q.contains("واي") || q.contains("wifi") ->
+                    if (ip != null) "الفحص المحلي: Wi‑Fi متصل وعنوان الجهاز $ip. حالة الاستقبال: " +
+                        if (server != null && receiverToken != null) "تم بدء جلسة استقبال؛ لو رمز QR ظاهر فالجهاز جاهز." else "لم تبدأ جلسة استقبال بعد."
+                    else "الفحص المحلي: لا يوجد عنوان Wi‑Fi متاح. اتصل بنفس شبكة Wi‑Fi على الجهازين ثم أعد الفحص."
+                q.contains("استقبال") || q.contains("استلم") ->
+                    "أقدر أشغّل الاستقبال. اضغط زر «تشغيل الاستقبال» للتنفيذ، وبعد ظهور QR امسحه من الجهاز المُرسل."
+                q.contains("ارسال") || q.contains("إرسال") || q.contains("ابعت") ->
+                    "لبدء الإرسال لازم تمسح QR المعروض على جهاز الاستقبال، ثم تختار الملفات. اضغط «مسح QR للإرسال»."
+                q.contains("qr") || q.contains("كيو") || q.contains("رمز") ->
+                    "جهاز الاستقبال يعرض QR بعد تشغيل الاستقبال. جهاز الإرسال يمسح الرمز بالكاميرا."
+                q.contains("خطأ") || q.contains("مشكلة") || q.contains("فشل") ->
+                    "خلّينا نشخّصها: افحص إن الجهازين على نفس شبكة Wi‑Fi، وإن شاشة الاستقبال تعرض QR. اكتب رسالة الخطأ كما ظهرت."
+                else ->
+                    "أقدر حاليًا أساعد في تشخيص Wi‑Fi وشرح خطوات النقل. جرّب «فحص الاتصال» أو اكتب تفاصيل المشكلة. المساعد الحالي يعمل محليًا ولا يتصل بخدمة ذكاء اصطناعي سحابية بعد."
+            }
+            conversation.append("\\n\\nأنت: $question\\nالمساعد: $reply")
+            input.text.clear()
+        }
+
+        send.setOnClickListener { appendAgentReply(input.text?.toString().orEmpty()) }
+        diagnose.setOnClickListener { appendAgentReply("فحص الاتصال") }
+        receive.setOnClickListener {
+            dialog.dismiss()
+            if (wifiIp() == null) {
+                setStatus("اتصل بشبكة Wi‑Fi أولاً")
+                android.widget.Toast.makeText(this, "لا يوجد اتصال Wi‑Fi متاح", android.widget.Toast.LENGTH_LONG).show()
+            } else {
+                androidx.appcompat.app.AlertDialog.Builder(this)
+                    .setTitle("تأكيد تشغيل الاستقبال")
+                    .setMessage("سيتم تشغيل استقبال الملفات على شبكة Wi‑Fi وعرض رمز QR. هل تريد المتابعة؟")
+                    .setNegativeButton("إلغاء", null)
+                    .setPositiveButton("تشغيل") { _, _ -> startReceiving() }
+                    .show()
+            }
+        }
+        scan.setOnClickListener {
+            dialog.dismiss()
+            androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("تأكيد بدء الإرسال")
+                .setMessage("سيتم فتح قارئ QR لمسح رمز جهاز الاستقبال. هل تريد المتابعة؟")
+                .setNegativeButton("إلغاء", null)
+                .setPositiveButton("فتح القارئ") { _, _ -> scanReceiver() }
+                .show()
+        }
+        dialog.show()
     }
 
     private fun match() = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
