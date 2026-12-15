@@ -192,7 +192,7 @@ class MainActivity : AppCompatActivity() {
         val assistantHeader = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         assistantHeader.addView(label("✦", 28f, cyan, true), LinearLayout.LayoutParams(42, -2))
         val assistantTitle = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        assistantTitle.addView(label("مساعد ALALAMY الذكي", 16f, white, true), match())
+        assistantTitle.addView(label("ألكسا", 16f, white, true), match())
         assistantTitle.addView(label("المساعد النصي والصوتي مدمجان هنا", 11f, muted), match())
         assistantHeader.addView(assistantTitle, LinearLayout.LayoutParams(0, -2, 1f))
         assistantCard.addView(assistantHeader, match())
@@ -218,7 +218,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(20, 12, 20, 8)
         }
         val conversation = TextView(this).apply {
-            text = "ALALAMY AI AGENT\nأهلاً بك. أقدر أفحص الاتصال وأساعدك في تشغيل الإرسال والاستقبال."
+            text = "ALEXA AI ASSISTANT\nأهلاً بك. أقدر أفحص الاتصال وأساعدك في تشغيل الإرسال والاستقبال."
             textSize = 15f
             setTextColor(Color.rgb(20, 35, 50))
             setPadding(8, 8, 8, 16)
@@ -239,7 +239,7 @@ class MainActivity : AppCompatActivity() {
         panel.addView(receive, match())
         panel.addView(scan, match())
         val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle("ALALAMY AI AGENT")
+            .setTitle("ALEXA AI ASSISTANT")
             .setView(panel)
             .setNegativeButton("إغلاق", null)
             .create()
