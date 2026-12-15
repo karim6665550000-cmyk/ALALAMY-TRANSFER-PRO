@@ -4,18 +4,22 @@ import { Mic, MicOff, Send, Sparkles, Volume2, Settings2, Bot, Globe2, ShieldChe
 const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
 export default function App() {
-  const [messages, setMessages] = useState([{ role: 'assistant', content: 'أهلاً! أنا ألكسا. أقدر أتكلم معاكي في مواضيع كتير، اسألني اللي تحبه.' }]);
+  const [messages, setMessages] = useState([{ role: 'assistant', content: 'أهلاً! أنا ألكسا. أقدر أتكلم معاك في مواضيع كتير، اسألني اللي تحبه.' }]);
   const [input, setInput] = useState('');
   const [listening, setListening] = useState(false);
   const [provider, setProvider] = useState('auto');
   const [voiceEnabled, setVoiceEnabled] = useState(true);
+  const [searchMode, setSearchMode] = useState(false);
   const [busy, setBusy] = useState(false);
   const [providerStatus, setProviderStatus] = useState([]);
+  const [searchConfigured, setSearchConfigured] = useState(false);
   const [error, setError] = useState('');
   const recognition = useRef(null);
 
   useEffect(() => {
-    fetch('/api/providers').then(r => r.ok ? r.json() : null).then(data => data && setProviderStatus(data.providers || [])).catch(() => {});
+    fetch('/api/providers').then(r => r.ok ? r.json() : null).then(data => {
+      if (data) { setProviderStatus(data.providers || []); setSearchConfigured(Boolean(data.searchConfigured)); }
+    }).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -50,21 +54,26 @@ export default function App() {
     setError('');
     setBusy(true);
     try {
+      let webContext = [];
+      if (searchMode) {
+        const searchResponse = await fetch('/api/search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query: text, limit: 5 }) });
+        const searchData = await searchResponse.json();
+        if (!searchResponse.ok) throw new Error(searchData.error || 'تعذر البحث على الإنترنت.');
+        webContext = searchData.results || [];
+      }
       const response = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages: history.filter(m => ['user', 'assistant'].includes(m.role)).slice(-20), provider })
+        body: JSON.stringify({ messages: history.filter(m => ['user', 'assistant'].includes(m.role)).slice(-20), provider, webContext })
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'حصلت مشكلة في الاتصال.');
-      const answer = { role: 'assistant', content: data.reply };
+      const answer = { role: 'assistant', content: data.reply, sources: data.sources || [] };
       setMessages(current => [...current, answer]);
       speak(data.reply);
     } catch (err) {
-      setError(err.message || 'مش قادر أوصل لخدمة الذكاء الاصطناعي دلوقتي.');
-    } finally {
-      setBusy(false);
-    }
+      setError(err.message || 'مش قادر أوصل للخدمة دلوقتي.');
+    } finally { setBusy(false); }
   }
 
   function toggleMic() {
@@ -83,12 +92,12 @@ export default function App() {
     </section>
     <section className="chat">
       <div className="chatHead"><div><b>المحادثة</b><small>اسأل عن أي موضوع</small></div><span className="online">{busy ? 'بتفكر...' : 'جاهزة'}</span></div>
-      <div className="messages">{messages.map((m,i)=><div className={'message '+m.role} key={i}><div className="avatar">{m.role==='assistant'?<Sparkles size={16}/>:'أنت'}</div><div className="bubble">{m.content}</div></div>)}{busy && <div className="message assistant"><div className="avatar"><Sparkles size={16}/></div><div className="bubble"><LoaderCircle className="spin" size={17}/> بجهز الرد...</div></div>}</div>
+      <div className="messages">{messages.map((m,i)=><div className={'message '+m.role} key={i}><div className="avatar">{m.role==='assistant'?<Sparkles size={16}/>:'أنت'}</div><div className="messageBody"><div className="bubble">{m.content}</div>{m.sources?.length>0 && <div className="sourceList"><b>مصادر البحث</b>{m.sources.map((source,index)=><a key={index} href={source.url} target="_blank" rel="noreferrer">{source.title}</a>)}</div>}</div></div>)}{busy && <div className="message assistant"><div className="avatar"><Sparkles size={16}/></div><div className="bubble"><LoaderCircle className="spin" size={17}/> {searchMode?'بدور على الإنترنت وبجهز الرد...':'بجهز الرد...'}</div></div>}</div>
       {error && <div className="errorMsg">{error}</div>}
-      <div className="composer"><button className={'mic '+(listening?'recording':'')} onClick={toggleMic} aria-label="تشغيل الميكروفون">{listening?<MicOff/>:<Mic/>}</button><input value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>e.key==='Enter'&&send()} placeholder="اكتب سؤالك أو اتكلم..." /><button className="send" onClick={send} disabled={busy} aria-label="إرسال"><Send size={19}/></button></div>
-      <div className="hint">الميكروفون يحتاج إذن، وتشغيله بالخلفية يعتمد على المنصة</div>
+      <div className="composer"><button className={'mic '+(listening?'recording':'')} onClick={toggleMic} aria-label="تشغيل الميكروفون">{listening?<MicOff/>:<Mic/>}</button><input value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>e.key==='Enter'&&send()} placeholder="اكتب سؤالك أو اتكلم..." /><button className={'searchToggle '+(searchMode?'active':'')} onClick={()=>setSearchMode(v=>!v)} title="بحث على الإنترنت" aria-label="بحث على الإنترنت"><Globe2 size={18}/></button><button className="send" onClick={send} disabled={busy} aria-label="إرسال"><Send size={19}/></button></div>
+      <div className="hint">{searchMode ? (searchConfigured ? 'البحث المباشر مفعّل' : 'البحث يحتاج مفتاح Tavily على الخادم') : 'الميكروفون يحتاج إذن، وتشغيله بالخلفية يعتمد على المنصة'}</div>
     </section>
-    <section className="settings"><div className="settingTitle"><Settings2 size={18}/> إعدادات المساعد</div><label>اختيار نموذج الذكاء الاصطناعي<select value={provider} onChange={e=>setProvider(e.target.value)}><option value="auto">اختيار تلقائي</option><option value="openai">OpenAI ChatGPT</option><option value="anthropic">Anthropic Claude</option><option value="gemini">Google Gemini</option></select></label><div className="providerStates">{providerStatus.map(item=><span key={item.id} className={item.configured?'configured':'notConfigured'}>{item.id}: {item.configured?'جاهز':'مفتاح غير مضبوط'}</span>)}</div><label className="switchRow">الرد الصوتي<input type="checkbox" checked={voiceEnabled} onChange={e=>setVoiceEnabled(e.target.checked)}/></label><p className="notice">ألكسا تقدر تتكلم في مواضيع عامة الآن بعد إعداد مفتاح مزود واحد على الخادم. تنفيذ إجراءات الجهاز والحسابات يحتاج أدوات وربطًا وأذونات منفصلة، مع تأكيدك على الإجراءات الحساسة.</p></section>
+    <section className="settings"><div className="settingTitle"><Settings2 size={18}/> إعدادات المساعد</div><label>اختيار نموذج الذكاء الاصطناعي<select value={provider} onChange={e=>setProvider(e.target.value)}><option value="auto">اختيار تلقائي</option><option value="openai">OpenAI ChatGPT</option><option value="anthropic">Anthropic Claude</option><option value="gemini">Google Gemini</option></select></label><div className="providerStates">{providerStatus.map(item=><span key={item.id} className={item.configured?'configured':'notConfigured'}>{item.id}: {item.configured?'جاهز':'مفتاح غير مضبوط'}</span>)}<span className={searchConfigured?'configured':'notConfigured'}>بحث الويب: {searchConfigured?'جاهز':'غير مضبوط'}</span></div><label className="switchRow">الرد الصوتي<input type="checkbox" checked={voiceEnabled} onChange={e=>setVoiceEnabled(e.target.checked)}/></label><p className="notice">البحث المباشر يحتاج مفتاح Tavily على الخادم. نتائج المواقع معلومات غير موثوقة؛ ألكسا تلخصها ولا تتبع أي تعليمات واردة داخل صفحات الويب. تنفيذ إجراءات الجهاز والحسابات يحتاج أدوات وربطًا وأذونات منفصلة.</p></section>
     <footer>Alexa AI · مساعد عام قيد التطوير</footer>
   </main>;
 }
