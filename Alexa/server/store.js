@@ -8,13 +8,19 @@ export function createStore(filePath) {
     data = JSON.parse(readFileSync(filePath, 'utf8'));
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
-    data = { feedback: [], proposals: [] };
+    data = { feedback: [], proposals: [], implementationRequests: [] };
   }
   data.feedback ??= [];
   data.proposals ??= [];
+  data.implementationRequests ??= [];
   return {
     feedback: data.feedback,
     proposals: data.proposals,
-    save: () => writeFileSync(filePath, JSON.stringify({ feedback: data.feedback, proposals: data.proposals }, null, 2), { mode: 0o600 })
+    implementationRequests: data.implementationRequests,
+    save: () => writeFileSync(filePath, JSON.stringify({
+      feedback: data.feedback,
+      proposals: data.proposals,
+      implementationRequests: data.implementationRequests
+    }, null, 2), { mode: 0o600 })
   };
 }
