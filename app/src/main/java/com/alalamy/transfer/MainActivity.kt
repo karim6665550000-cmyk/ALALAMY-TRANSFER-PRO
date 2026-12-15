@@ -43,13 +43,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun buildUi() {
-        val navy = Color.rgb(7, 18, 32)
-        val panel = Color.rgb(17, 35, 54)
-        val muted = Color.rgb(166, 188, 207)
-        val cyan = Color.rgb(35, 211, 199)
+        val navy = Color.rgb(6, 16, 30)
+        val panel = Color.rgb(15, 32, 50)
+        val panel2 = Color.rgb(20, 43, 62)
+        val muted = Color.rgb(158, 181, 201)
+        val cyan = Color.rgb(39, 218, 204)
         val gold = Color.rgb(244, 190, 87)
+        val white = Color.WHITE
 
-        fun text(value: String, size: Float, color: Int, bold: Boolean = false): TextView =
+        fun label(value: String, size: Float, color: Int, bold: Boolean = false) =
             TextView(this).apply {
                 text = value
                 textSize = size
@@ -57,128 +59,155 @@ class MainActivity : AppCompatActivity() {
                 if (bold) typeface = android.graphics.Typeface.DEFAULT_BOLD
             }
 
-        fun card(): LinearLayout = LinearLayout(this).apply {
+        fun card(color: Int = panel) = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(18, 16, 18, 16)
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(panel)
-                cornerRadius = 24f
-                setStroke(1, Color.rgb(38, 64, 86))
+                setColor(color)
+                cornerRadius = 26f
+                setStroke(1, Color.rgb(39, 65, 87))
             }
         }
 
-        fun actionButton(label: String, color: Int, onTap: () -> Unit): Button =
-            Button(this).apply {
-                text = label
-                isAllCaps = false
-                textSize = 15f
-                setTextColor(Color.rgb(7, 20, 32))
-                backgroundTintList = android.content.res.ColorStateList.valueOf(color)
-                setOnClickListener { onTap() }
+        fun button(title: String, tint: Int, action: () -> Unit) = Button(this).apply {
+            text = title
+            isAllCaps = false
+            textSize = 14f
+            setTextColor(navy)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(tint)
+            setOnClickListener { action() }
+        }
+
+        fun params(top: Int = 0, bottom: Int = 0) =
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = top
+                bottomMargin = bottom
             }
 
         val scroll = ScrollView(this).apply { isFillViewport = true }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(20, 26, 20, 28)
+            setPadding(18, 22, 18, 28)
             background = android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Color.rgb(10, 31, 51), navy, Color.rgb(5, 14, 25))
+                intArrayOf(Color.rgb(12, 36, 57), navy, Color.rgb(4, 11, 21))
             )
         }
         scroll.addView(root)
 
-        val brand = text("ALALAMY", 29f, Color.WHITE, true).apply { gravity = Gravity.CENTER }
-        val pro = text("TRANSFER PRO  •  SMART FILE SHARING", 11f, gold, true).apply {
-            gravity = Gravity.CENTER
-            letterSpacing = 0.08f
-            setPadding(0, 2, 0, 5)
+        val topRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
-        val subtitle = text("انقل ملفاتك بين الأجهزة بسهولة وأمان عبر Wi‑Fi", 14f, muted).apply {
-            gravity = Gravity.CENTER
-            setPadding(0, 8, 0, 22)
-        }
-        root.addView(brand, match())
-        root.addView(pro, match())
-        root.addView(subtitle, match())
+        val brandBlock = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        brandBlock.addView(label("ALALAMY", 27f, white, true), match())
+        brandBlock.addView(label("TRANSFER PRO  /  SMART CONTROL CENTER", 10f, gold, true), match())
+        topRow.addView(brandBlock, LinearLayout.LayoutParams(0, -2, 1f))
+        topRow.addView(label("● LIVE", 11f, cyan, true).apply {
+            setPadding(12, 8, 12, 8)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.rgb(18, 66, 70)); cornerRadius = 30f
+            }
+        })
+        root.addView(topRow, match())
+        root.addView(label("كل أدوات النقل والمساعد الذكي في شاشة واحدة", 14f, muted).apply {
+            setPadding(0, 9, 0, 18)
+        }, match())
 
-        val statusCard = card()
         val ip = wifiIp()
-        val networkTitle = text(if (ip != null) "● الشبكة جاهزة" else "● في انتظار اتصال Wi‑Fi", 17f,
-            if (ip != null) cyan else gold, true)
-        val networkDetail = text(
-            if (ip != null) "عنوان الجهاز: $ip\nتأكد أن الجهاز الآخر على نفس الشبكة."
-            else "اتصل بشبكة Wi‑Fi لبدء إرسال الملفات أو استقبالها.",
-            13f, muted
-        ).apply { setPadding(0, 8, 0, 0) }
-        status = text(if (ip != null) "جاهز لبدء النقل" else "غير متصل بالشبكة", 13f, Color.WHITE, true).apply {
-            gravity = Gravity.CENTER
-            setPadding(0, 12, 0, 0)
-        }
-        statusCard.addView(networkTitle, match())
-        statusCard.addView(networkDetail, match())
-        statusCard.addView(status, match())
-        root.addView(statusCard, match())
+        val networkCard = card(Color.rgb(13, 48, 65))
+        val networkRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val networkIcon = label("◎", 42f, cyan, true).apply { gravity = Gravity.CENTER; setPadding(0, 0, 14, 0) }
+        networkRow.addView(networkIcon, LinearLayout.LayoutParams(58, 58))
+        val networkInfo = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        networkInfo.addView(label(if (ip != null) "اتصال Wi‑Fi متاح" else "في انتظار Wi‑Fi", 17f, white, true), match())
+        networkInfo.addView(label(if (ip != null) "عنوان الجهاز  $ip" else "اتصل بنفس الشبكة على الجهازين لبدء النقل", 12f, muted).apply {
+            setPadding(0, 4, 0, 0)
+        }, match())
+        networkRow.addView(networkInfo, LinearLayout.LayoutParams(0, -2, 1f))
+        networkCard.addView(networkRow, match())
+        networkCard.addView(label("حالة النظام", 11f, muted, true).apply { setPadding(0, 12, 0, 3) }, match())
+        status = label(if (ip != null) "جاهز — لم يتم ربط جهاز آخر بعد" else "غير متصل بالشبكة", 13f, cyan, true)
+        networkCard.addView(status, match())
+        root.addView(networkCard, params(bottom = 16))
 
-        val transferHeading = text("ابدأ النقل", 19f, Color.WHITE, true).apply {
-            setPadding(2, 24, 2, 10)
-        }
-        root.addView(transferHeading, match())
-
+        root.addView(label("مركز نقل الملفات", 18f, white, true).apply {
+            setPadding(2, 4, 2, 10)
+        }, match())
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val receiveCard = card()
-        receiveCard.addView(text("استقبال الملفات", 17f, Color.WHITE, true), match())
-        receiveCard.addView(text("اعرض رمز QR ليستطيع الجهاز الآخر إرسال الملفات إليك.", 13f, muted).apply {
-            setPadding(0, 6, 0, 10)
-        }, match())
-        receiveButton = actionButton("استقبال الملفات  •  عرض QR", cyan) { startReceiving() }
+        receiveCard.addView(label("↓", 30f, cyan, true), match())
+        receiveCard.addView(label("استقبال", 16f, white, true), match())
+        receiveCard.addView(label("اعرض QR لاستقبال الملفات من الجهاز الآخر", 11f, muted).apply { setPadding(0, 5, 0, 9) }, match())
+        receiveButton = button("عرض رمز QR", cyan) { startReceiving() }
         receiveCard.addView(receiveButton, match())
-        val receiveParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-        receiveParams.bottomMargin = 12
-        root.addView(receiveCard, receiveParams)
-
         val sendCard = card()
-        sendCard.addView(text("إرسال الملفات", 17f, Color.WHITE, true), match())
-        sendCard.addView(text("امسح QR الخاص بجهاز الاستقبال، ثم اختر الملفات التي تريد إرسالها.", 13f, muted).apply {
-            setPadding(0, 6, 0, 10)
-        }, match())
-        sendButton = actionButton("إرسال الملفات  •  مسح QR", gold) { scanReceiver() }
+        sendCard.addView(label("↑", 30f, gold, true), match())
+        sendCard.addView(label("إرسال", 16f, white, true), match())
+        sendCard.addView(label("امسح QR ثم اختر الملفات المطلوب إرسالها", 11f, muted).apply { setPadding(0, 5, 0, 9) }, match())
+        sendButton = button("مسح QR", gold) { scanReceiver() }
         sendCard.addView(sendButton, match())
-        val sendParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-        sendParams.bottomMargin = 12
-        root.addView(sendCard, sendParams)
+        actions.addView(receiveCard, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = 6 })
+        actions.addView(sendCard, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = 6 })
+        root.addView(actions, params(bottom = 14))
 
+        val deviceCard = card()
+        deviceCard.addView(label("الأجهزة والاتصال", 16f, white, true), match())
+        deviceCard.addView(label(
+            if (ip != null) "جهازك على الشبكة المحلية. لربط جهاز الاستقبال، اعرض QR وامسحه من الجهاز المُرسل."
+            else "بعد الاتصال بشبكة Wi‑Fi، يمكنك بدء جلسة استقبال أو مسح QR لجهاز آخر.",
+            12f, muted
+        ).apply { setPadding(0, 7, 0, 0) }, match())
+        root.addView(deviceCard, params(bottom = 14))
+
+        val transferCard = card()
+        transferCard.addView(label("حالة عملية النقل", 16f, white, true), match())
+        transferCard.addView(label("ستظهر هنا حالة الإرسال أو الاستقبال وتفاصيل العملية أثناء التنفيذ.", 12f, muted).apply {
+            setPadding(0, 6, 0, 0)
+        }, match())
+        root.addView(transferCard, params(bottom = 14))
+
+        val qrCard = card(Color.rgb(245, 248, 250))
+        qrCard.addView(label("رمز استقبال الملفات", 15f, navy, true).apply { gravity = Gravity.CENTER }, match())
         qrImage = ImageView(this).apply {
             visibility = View.GONE
             adjustViewBounds = true
-            setPadding(12, 12, 12, 12)
+            setPadding(10, 10, 10, 10)
             setBackgroundColor(Color.WHITE)
         }
-        root.addView(qrImage, LinearLayout.LayoutParams(260, 260).apply {
+        qrCard.addView(qrImage, LinearLayout.LayoutParams(236, 236).apply {
             gravity = Gravity.CENTER
-            topMargin = 12
-            bottomMargin = 12
+            topMargin = 10
         })
-
-        val assistantCard = card()
-        assistantCard.addView(text("مساعد ALALAMY الذكي", 18f, Color.WHITE, true), match())
-        assistantCard.addView(text("اسأل عن النقل، افحص الاتصال، أو استخدم الأوامر الصوتية.", 13f, muted).apply {
-            setPadding(0, 6, 0, 10)
-        }, match())
-        assistantCard.addView(actionButton("✦ افتح المساعد الذكي", cyan) { showAgentDialog() }, match())
-        val voiceParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-        voiceParams.topMargin = 8
-        assistantCard.addView(actionButton("🎙 التحدث وتنفيذ الأوامر", gold) {
-            startActivity(Intent(this@MainActivity, VoiceAgentActivity::class.java))
-        }, voiceParams)
-        val assistantParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-        assistantParams.topMargin = 8
-        root.addView(assistantCard, assistantParams)
-
-        val footer = text("اتصال مباشر عبر الشبكة المحلية  •  بدون Bluetooth", 11f, muted).apply {
+        qrCard.addView(label("امسح الرمز من الجهاز الآخر المتصل بنفس شبكة Wi‑Fi.", 11f, Color.DKGRAY).apply {
             gravity = Gravity.CENTER
-            setPadding(0, 20, 0, 0)
-        }
-        root.addView(footer, match())
+            setPadding(0, 8, 0, 0)
+        }, match())
+        qrCard.visibility = View.GONE
+        receiverQrCard = qrCard
+        root.addView(qrCard, params(bottom = 14))
+
+        val assistantCard = card(Color.rgb(19, 39, 59))
+        val assistantHeader = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        assistantHeader.addView(label("✦", 28f, cyan, true), LinearLayout.LayoutParams(42, -2))
+        val assistantTitle = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        assistantTitle.addView(label("مساعد ALALAMY الذكي", 16f, white, true), match())
+        assistantTitle.addView(label("المساعد النصي والصوتي مدمجان هنا", 11f, muted), match())
+        assistantHeader.addView(assistantTitle, LinearLayout.LayoutParams(0, -2, 1f))
+        assistantCard.addView(assistantHeader, match())
+        assistantCard.addView(label("اسأل عن الاتصال أو خطوات النقل، أو استخدم صوتك لتنفيذ الأوامر المتاحة.", 12f, muted).apply {
+            setPadding(0, 8, 0, 10)
+        }, match())
+        assistantCard.addView(button("فتح المحادثة الذكية", cyan) { showAgentDialog() }, match())
+        assistantCard.addView(button("🎙 تشغيل المساعد الصوتي", gold) {
+            startActivity(Intent(this@MainActivity, VoiceAgentActivity::class.java))
+        }, params(top = 8))
+        root.addView(assistantCard, params(bottom = 16))
+
+        root.addView(label("Wi‑Fi مباشر  •  بدون Bluetooth  •  ALALAMY", 10f, muted).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, 4, 0, 0)
+        }, match())
         setContentView(scroll)
     }
 
