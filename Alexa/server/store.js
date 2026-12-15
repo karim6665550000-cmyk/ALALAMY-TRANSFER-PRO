@@ -1,11 +1,11 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
-export async function createStore(filePath) {
-  await mkdir(dirname(filePath), { recursive: true });
+export function createStore(filePath) {
+  mkdirSync(dirname(filePath), { recursive: true });
   let data;
   try {
-    data = JSON.parse(await readFile(filePath, 'utf8'));
+    data = JSON.parse(readFileSync(filePath, 'utf8'));
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
     data = { feedback: [], proposals: [] };
@@ -15,6 +15,6 @@ export async function createStore(filePath) {
   return {
     feedback: data.feedback,
     proposals: data.proposals,
-    save: async () => writeFile(filePath, JSON.stringify({ feedback: data.feedback, proposals: data.proposals }, null, 2), { mode: 0o600 })
+    save: () => writeFileSync(filePath, JSON.stringify({ feedback: data.feedback, proposals: data.proposals }, null, 2), { mode: 0o600 })
   };
 }
