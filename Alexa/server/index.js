@@ -89,7 +89,7 @@ app.post('/api/chat', async (req, res) => {
     res.json(result);
   } catch (error) {
     const status = error.statusCode || 500;
-    res.status(status).json({ error: status >= 500 ? 'تعذر إكمال الطلب حاليًا. راجع إعدادات مزود الذكاء الاصطناعي على الخادم.' : error.message });
+    res.status(status).json({ error: status >= 500 ? (error.publicMessage || 'تعذر إكمال الطلب حاليًا. راجع إعدادات مزود الذكاء الاصطناعي على الخادم.') : error.message });
   }
 });
 
