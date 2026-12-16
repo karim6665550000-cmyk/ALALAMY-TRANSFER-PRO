@@ -1,0 +1,109 @@
+import express from 'express';
+import { getCorsHeaders } from './cors.js';
+import { timingSafeEqual } from 'node:crypto';
+import { resolve } from 'node:path';
+import { createStore } from './store.js';
+import { createImprovementEngine } from './self-improvement.js';
+import { chatWithAssistant, getProviderStatus } from './providers.js';
+import { isSearchConfigured, searchWeb } from './search.js';
+import { prepareAction } from './actions.js';
+
+const app = express();
+app.use((req, res, next) => {
+  const origin = req.get('origin');
+  const corsHeaders = getCorsHeaders(origin, process.env.ALEXA_ALLOWED_ORIGINS);
+  if (origin && !corsHeaders) return res.status(403).json({ error: 'هذا المصدر غير مسموح له بالاتصال بخادم ألكسا.' });
+  if (corsHeaders) {
+    for (const [name, value] of Object.entries(corsHeaders)) res.setHeader(name, value);
+  }
+  if (req.method === 'OPTIONS') return res.sendStatus(204);
+  next();
+});
+app.use(express.json({ limit: '32kb' }));
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  next();
+});
+
+const store = await createStore(resolve(process.env.ALEXA_DATA_DIR || './data', 'improvements.json'));
+const engine = createImprovementEngine({ store });
+const ownerToken = process.env.ALEXA_OWNER_TOKEN;
+
+function requireOwner(req, res, next) {
+  if (!ownerToken) return res.status(503).json({ error: 'Owner approval is not configured on this server' });
+  const supplied = req.get('authorization') || '';
+  const expected = Buffer.from(`Bearer ${ownerToken}`);
+  const actual = Buffer.from(supplied);
+  const authorized = actual.length === expected.length && timingSafeEqual(actual, expected);
+  if (!authorized) return res.status(401).json({ error: 'Owner authentication required' });
+  next();
+}
+
+app.get('/api/health', (_req, res) => res.json({ status: 'ok', service: 'alexa-assistant', mode: 'provider-chat-search-and-approval-gated-tools' }));
+app.get('/api/providers', (_req, res) => res.json({ providers: getProviderStatus(), searchConfigured: isSearchConfigured() }));
+
+app.post('/api/search', async (req, res) => {
+  try {
+    const results = await searchWeb(req.body?.query, { limit: req.body?.limit });
+    res.json({ results });
+  } catch (error) {
+    res.status(error.statusCode || 500).json({ error: error.message || 'تعذر البحث حاليًا.' });
+  }
+});
+
+app.post('/api/actions/prepare', (req, res) => {
+  try { res.json({ action: prepareAction(req.body || {}) }); }
+  catch (error) { res.status(error.statusCode || 400).json({ error: error.message }); }
+});
+
+app.post('/api/chat', async (req, res) => {
+  try {
+    const result = await chatWithAssistant(req.body || {});
+    res.json(result);
+  } catch (error) {
+    const status = error.statusCode || 500;
+    res.status(status).json({ error: status >= 500 ? 'تعذر إكمال الطلب حاليًا. راجع إعدادات مزود الذكاء الاصطناعي على الخادم.' : error.message });
+  }
+});
+
+app.post('/api/improvement/feedback', (req, res) => {
+  try { res.status(201).json({ feedback: engine.addFeedback(req.body || {}) }); }
+  catch (error) { res.status(400).json({ error: error.message }); }
+});
+
+app.get('/api/improvement/feedback', requireOwner, (_req, res) => res.json({ feedback: engine.listFeedback() }));
+app.get('/api/improvement/proposals', requireOwner, (_req, res) => res.json({ proposals: engine.listProposals() }));
+app.get('/api/improvement/implementation-requests', requireOwner, (_req, res) => res.json({ requests: engine.listImplementationRequests() }));
+
+app.post('/api/improvement/proposals', requireOwner, (req, res) => {
+  try { res.status(201).json({ proposal: engine.createProposal(req.body || {}) }); }
+  catch (error) { res.status(400).json({ error: error.message }); }
+});
+
+app.post('/api/improvement/plan', requireOwner, (req, res) => {
+  try { res.status(201).json({ proposal: engine.planFromFeedback(req.body || {}) }); }
+  catch (error) { res.status(400).json({ error: error.message }); }
+});
+
+app.post('/api/improvement/proposals/:id/approve', requireOwner, (req, res) => {
+  try {
+    const proposal = engine.approveProposal(req.params.id, req.body?.confirm === true);
+    res.json({ proposal, nextStep: 'A separate implementation request requires another explicit owner confirmation.' });
+  } catch (error) { res.status(400).json({ error: error.message }); }
+});
+
+app.post('/api/improvement/proposals/:id/request-implementation', requireOwner, (req, res) => {
+  try {
+    const request = engine.requestImplementation(req.params.id, req.body?.confirm === true);
+    res.status(202).json({ request, nextStep: 'Queued for a future isolated worker. No code has been changed or executed.' });
+  } catch (error) { res.status(400).json({ error: error.message }); }
+});
+
+app.use((error, _req, res, _next) => {
+  if (error instanceof SyntaxError) return res.status(400).json({ error: 'Invalid JSON body' });
+  res.status(500).json({ error: 'Internal server error' });
+});
+
+const port = Number(process.env.PORT || 8787);
+app.listen(port, () => console.log(`Alexa API listening on port ${port}`));

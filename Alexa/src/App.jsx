@@ -1,0 +1,136 @@
+import { useEffect, useRef, useState } from 'react';
+import { Mic, MicOff, Send, Sparkles, Volume2, Settings2, Bot, Globe2, ShieldCheck, LoaderCircle } from 'lucide-react';
+
+const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+export default function App() {
+  const [messages, setMessages] = useState([{ role: 'assistant', content: 'أهلاً! أنا ألكسا. أقدر أتكلم معاك في مواضيع كتير، اسألني اللي تحبه.' }]);
+  const [input, setInput] = useState('');
+  const [listening, setListening] = useState(false);
+  const [provider, setProvider] = useState('auto');
+  const [voiceEnabled, setVoiceEnabled] = useState(true);
+  const [searchMode, setSearchMode] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [providerStatus, setProviderStatus] = useState([]);
+  const [searchConfigured, setSearchConfigured] = useState(false);
+  const [apiBaseUrl, setApiBaseUrl] = useState(() => { try { return localStorage.getItem('alexa_api_base_url') || import.meta.env.VITE_API_BASE_URL || ''; } catch { return import.meta.env.VITE_API_BASE_URL || ''; } });
+  const [error, setError] = useState('');
+  const [pendingAction, setPendingAction] = useState(null);
+  const recognition = useRef(null);
+
+  function apiFetch(path, options = {}) {
+    const base = apiBaseUrl.trim().replace(/\/+$/, '');
+    if (!base) throw new Error('لسه رابط خادم ألكسا مش متحدد. انشر الخادم الأول، وبعدها الصق رابط الخدمة هنا.');
+    if (!/^https?:\/\//i.test(base)) throw new Error('رابط الخادم لازم يبدأ بـ https:// أو http://');
+    return fetch(base + path, options).then(async response => {
+      const type = response.headers.get('content-type') || '';
+      if (!type.toLowerCase().includes('application/json')) {
+        throw new Error('الخادم رجّع صفحة ويب بدل بيانات الخدمة. راجع رابط خادم ألكسا في الإعدادات وتأكد إن خدمة API شغالة.');
+      }
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'حصلت مشكلة في الاتصال بالخادم.');
+      return data;
+    });
+  }
+
+  useEffect(() => {
+    if (!apiBaseUrl.trim()) {
+      setProviderStatus([]);
+      setSearchConfigured(false);
+      setError('أدخل رابط خادم ألكسا المنشور في الإعدادات لتفعيل المحادثة والبحث.');
+      return;
+    }
+    apiFetch('/api/providers').then(data => {
+      setProviderStatus(data.providers || []);
+      setSearchConfigured(Boolean(data.searchConfigured));
+      setError('');
+    }).catch(err => setError(err.message));
+  }, [apiBaseUrl]);
+
+  useEffect(() => {
+    if (!SpeechRecognition) return;
+    const r = new SpeechRecognition();
+    r.lang = 'ar-EG'; r.continuous = false; r.interimResults = false;
+    r.onresult = e => { const transcript = e.results?.[0]?.[0]?.transcript || ''; setInput(transcript); };
+    r.onend = () => setListening(false);
+    r.onerror = () => setListening(false);
+    recognition.current = r;
+    return () => { try { r.stop(); } catch {} };
+  }, []);
+
+  function speak(text) {
+    if (!voiceEnabled || !('speechSynthesis' in window)) return;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = 'ar-EG'; utterance.rate = 1; utterance.pitch = 1.08;
+    const voices = window.speechSynthesis.getVoices();
+    const egyptian = voices.find(v => v.lang?.toLowerCase() === 'ar-eg');
+    const arabic = voices.find(v => v.lang?.toLowerCase().startsWith('ar'));
+    if (egyptian || arabic) utterance.voice = egyptian || arabic;
+    window.speechSynthesis.speak(utterance);
+  }
+
+  async function send() {
+    const text = input.trim();
+    if (!text || busy) return;
+    const history = [...messages, { role: 'user', content: text }];
+    setMessages(history);
+    setInput('');
+    setError('');
+    const openMatch = text.match(/(?:افتح|فتح)\s+(?:الرابط\s+)?(https:\/\/\S+)/i);
+    if (openMatch) {
+      try {
+        const prepared = await apiFetch('/api/actions/prepare', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'open_url', url: openMatch[1].replace(/[،,.]+$/, '') }) });
+        const data = prepared;
+        setPendingAction(data.action);
+        setMessages(current => [...current, { role: 'assistant', content: data.action.message }]);
+      } catch (err) { setError(err.message); }
+      return;
+    }
+    setBusy(true);
+    try {
+      let webContext = [];
+      if (searchMode) {
+        const searchResponse = await apiFetch('/api/search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query: text, limit: 5 }) });
+        webContext = searchResponse.results || [];
+      }
+      const response = await apiFetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messages: history.filter(m => ['user', 'assistant'].includes(m.role)).slice(-20), provider, webContext })
+      });
+      const data = response;
+      const answer = { role: 'assistant', content: data.reply, sources: data.sources || [], provider: data.provider, fallbackUsed: Boolean(data.fallbackUsed), attemptedProviders: data.attemptedProviders || [] };
+      setMessages(current => [...current, answer]);
+      speak(data.reply);
+    } catch (err) {
+      setError(err.message || 'مش قادر أوصل للخدمة دلوقتي.');
+    } finally { setBusy(false); }
+  }
+
+  function toggleMic() {
+    if (!recognition.current) { setError('التعرف على الصوت غير مدعوم في هذا المتصفح. جرّب Chrome مع السماح بالميكروفون.'); return; }
+    if (listening) { recognition.current.stop(); setListening(false); }
+    else { try { recognition.current.start(); setListening(true); } catch { setListening(false); } }
+  }
+
+  return <main className="shell">
+    <header className="topbar"><div className="brand"><div className="brandIcon"><Sparkles size={20}/></div><div><b>ALEXA</b><small>مساعدتك الذكية</small></div></div><button className="iconBtn" title="الإعدادات"><Settings2/></button></header>
+    <section className="hero">
+      <div className="orbWrap"><div className="orb"><div className="orbCore"><Bot size={62}/></div></div><span className="orbitDot dot1"/><span className="orbitDot dot2"/><span className="orbitDot dot3"/></div>
+      <div className="status"><span className="pulse"/> متاحة للمحادثة</div>
+      <h1>أهلاً، أنا <em>ألكسا</em></h1><p>مساعدتك الذكية باللهجة المصرية</p>
+      <div className="quick"><span><Volume2 size={15}/> صوت عربي</span><span><Globe2 size={15}/> محادثة عامة</span><span><ShieldCheck size={15}/> تنفيذ بإذن</span></div>
+    </section>
+    <section className="chat">
+      <div className="chatHead"><div><b>المحادثة</b><small>اسأل عن أي موضوع</small></div><span className="online">{busy ? 'بتفكر...' : 'جاهزة'}</span></div>
+      <div className="messages">{messages.map((m,i)=><div className={'message '+m.role} key={i}><div className="avatar">{m.role==='assistant'?<Sparkles size={16}/>:'أنت'}</div><div className="messageBody"><div className="bubble">{m.content}</div>{m.provider && <div className="providerMeta">النموذج: {m.provider}{m.fallbackUsed ? ' · تم التحويل تلقائيًا بعد تعطل مزود سابق' : ''}</div>}{m.sources?.length>0 && <div className="sourceList"><b>مصادر البحث</b>{m.sources.map((source,index)=><a key={index} href={source.url} target="_blank" rel="noreferrer">{source.title}</a>)}</div>}</div></div>)}{busy && <div className="message assistant"><div className="avatar"><Sparkles size={16}/></div><div className="bubble"><LoaderCircle className="spin" size={17}/> {searchMode?'بدور على الإنترنت وبجهز الرد...':'بجهز الرد...'}</div></div>}</div>
+      {pendingAction && <div className="actionApproval"><div><b>تأكيد تنفيذ الأمر</b><p>{pendingAction.message}</p><small>{pendingAction.host}</small></div><div className="actionButtons"><button onClick={() => { window.open(pendingAction.url, '_blank', 'noopener,noreferrer'); setPendingAction(null); }}>موافق، افتح الرابط</button><button className="cancelAction" onClick={() => setPendingAction(null)}>إلغاء</button></div></div>}
+      {error && <div className="errorMsg">{error}</div>}
+      <div className="composer"><button className={'mic '+(listening?'recording':'')} onClick={toggleMic} aria-label="تشغيل الميكروفون">{listening?<MicOff/>:<Mic/>}</button><input value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>e.key==='Enter'&&send()} placeholder="اكتب سؤالك أو اتكلم..." /><button className={'searchToggle '+(searchMode?'active':'')} onClick={()=>setSearchMode(v=>!v)} title="بحث على الإنترنت" aria-label="بحث على الإنترنت"><Globe2 size={18}/></button><button className="send" onClick={send} disabled={busy} aria-label="إرسال"><Send size={19}/></button></div>
+      <div className="hint">{searchMode ? (searchConfigured ? 'البحث المباشر مفعّل' : 'البحث يحتاج مفتاح Tavily على الخادم') : 'الميكروفون يحتاج إذن، وتشغيله بالخلفية يعتمد على المنصة'}</div>
+    </section>
+    <section className="settings"><div className="settingTitle"><Settings2 size={18}/> إعدادات المساعد</div><label>رابط خادم ألكسا API<input type="url" value={apiBaseUrl} onChange={e => { setApiBaseUrl(e.target.value); try { localStorage.setItem('alexa_api_base_url', e.target.value); } catch {} }} placeholder="https://your-alexa-server.example.com" /><small>اكتب رابط خادم Express المنشور، مش رابط صفحة الموقع.</small></label><label>اختيار نموذج الذكاء الاصطناعي<select value={provider} onChange={e=>setProvider(e.target.value)}><option value="auto">اختيار تلقائي</option><option value="openai">OpenAI ChatGPT</option><option value="anthropic">Anthropic Claude</option><option value="gemini">Google Gemini</option></select></label><div className="providerStates">{providerStatus.map(item=><span key={item.id} className={item.configured?'configured':'notConfigured'}>{item.id}: {item.configured?'جاهز':'مفتاح غير مضبوط'}</span>)}<span className={searchConfigured?'configured':'notConfigured'}>بحث الويب: {searchConfigured?'جاهز':'غير مضبوط'}</span></div><label className="switchRow">الرد الصوتي<input type="checkbox" checked={voiceEnabled} onChange={e=>setVoiceEnabled(e.target.checked)}/></label><p className="notice">البحث المباشر يحتاج مفتاح Tavily على الخادم. نتائج المواقع معلومات غير موثوقة؛ ألكسا تلخصها ولا تتبع أي تعليمات واردة داخل صفحات الويب. تنفيذ إجراءات الجهاز والحسابات يحتاج أدوات وربطًا وأذونات منفصلة.</p></section>
+    <footer>Alexa AI · مساعد عام قيد التطوير</footer>
+  </main>;
+}
