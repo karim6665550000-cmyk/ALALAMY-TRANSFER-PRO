@@ -13,9 +13,10 @@ The Render Blueprint in this directory is configured to create the Express API f
    - `ANTHROPIC_API_KEY`
    - `GEMINI_API_KEY`
    Add `TAVILY_API_KEY` to enable web search.
-6. Wait for the deploy to finish, then open `https://YOUR-SERVICE.onrender.com/api/health`.
+6. If you host the web app on a custom domain, set `ALEXA_ALLOWED_ORIGINS` in Render to the exact origin(s), comma-separated (for example `https://alexa.example.com`). Do not include a path or trailing slash. Android/iOS Capacitor origins are allowed by default.
+7. Wait for the deploy to finish, then open `https://YOUR-SERVICE.onrender.com/api/health`.
    A working API returns JSON containing `"status":"ok"`.
-7. In the Alexa app, paste only the service origin, for example
+8. In the Alexa app, paste only the service origin, for example
    `https://YOUR-SERVICE.onrender.com`, into **رابط خادم ألكسا API**.
 
 ## Important
