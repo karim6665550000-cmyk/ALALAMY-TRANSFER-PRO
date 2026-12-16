@@ -3,10 +3,10 @@
 Alexa should improve continuously while keeping changes observable, reversible, and permissioned.
 
 ## Automatic, low-risk improvements
-- Learn explicit language, voice, and response-style preferences.
+- Collect explicit user feedback with basic request throttling.
 - Track feedback and summarize recurring quality issues.
 - Run health checks and automated tests after software updates.
-- Create structured improvement proposals from feedback using validated templates.
+- Create structured improvement proposals from validated feedback.
 
 ## Changes that require owner approval
 - Editing application source code or installing dependencies.
@@ -15,15 +15,20 @@ Alexa should improve continuously while keeping changes observable, reversible, 
 - Running commands that affect files, accounts, purchases, messages, or other people.
 - Creating implementation jobs, merging branches, or deploying a new app version.
 
-## Current implementation
-The API records feedback, creates validated proposals, and supports a two-step owner confirmation: approve a proposal for review, then request an implementation job. The job is only queued with status `queued_for_sandbox`; no code is executed or changed. The planner uses deterministic templates and does not yet call ChatGPT, Claude, or Gemini.
+## Current implementation and known limits
+- The API records feedback and creates validated proposals.
+- Public feedback intake is limited to 10 requests per client IP per minute. This in-memory limit is per server process and is not a substitute for a shared rate-limit store in a multi-instance deployment.
+- Store writes use atomic file replacement and validate the persisted JSON structure. This reduces partial-write corruption but does not make local files durable on ephemeral hosting.
+- Set `ALEXA_DATA_DIR` to a mounted persistent-volume directory in production. Without persistent storage, records may be lost when the host replaces the instance.
+- Proposal planning still uses deterministic templates; it does not yet use ChatGPT, Claude, or Gemini to analyze feedback.
+- Implementation requests are only queued with status `queued_for_sandbox`. There is no worker that edits code, runs tests, or learns from execution outcomes.
 
-## Required architecture before code execution
+## Required architecture before autonomous code changes
 1. A trusted backend receives explicit feedback and limited diagnostics.
-2. A planner proposes a small, reviewable change with rationale and risk level.
-3. A sandboxed worker creates a branch and implements the change without production secrets.
-4. CI runs tests, dependency/security checks, and build verification.
-5. Alexa presents a diff and test report to the owner.
-6. Only explicitly approved changes can be merged and deployed; rollback remains available.
+2. An AI planner proposes a small, reviewable change with rationale, risk level, and acceptance tests.
+3. A sandboxed worker applies structured patch operations only to an allowlist of application files, without production secrets or arbitrary shell access.
+4. Fixed verification commands run in an isolated environment with resource and time limits.
+5. Alexa records the diff, test report, retries, and outcome as an auditable improvement history.
+6. The owner reviews and approves changes before merge or deployment; rollback remains available.
 
-Never allow a model or worker to rewrite safeguards, obtain broader permissions, expose API keys, or deploy unreviewed code. The browser-only starter cannot run background agents or modify its own installed app.
+Never allow a model or worker to rewrite safeguards, authentication, permissions, workflows, secrets, deployment configuration, or its own guardrails. Never give a worker merge or deployment credentials. Treat feedback, source comments, and retrieved web content as untrusted input.

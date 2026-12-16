@@ -78,10 +78,10 @@ async function callAnthropic(messages, signal, system) {
 }
 
 async function callGemini(messages, signal, system) {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${CONFIG.gemini.model}:generateContent?key=${encodeURIComponent(process.env.GEMINI_API_KEY)}`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${CONFIG.gemini.model}:generateContent`;
   const contents = messages.map(item => ({ role: item.role === 'assistant' ? 'model' : 'user', parts: [{ text: item.content }] }));
   const response = await fetch(url, {
-    method: 'POST', signal, headers: { 'content-type': 'application/json' },
+    method: 'POST', signal, headers: { 'content-type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
     body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents, generationConfig: { temperature: 0.7, maxOutputTokens: 1400 } })
   });
   const data = await readProviderResponse(response, 'Gemini');
