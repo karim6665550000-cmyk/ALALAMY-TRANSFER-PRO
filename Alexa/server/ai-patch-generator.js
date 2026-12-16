@@ -11,7 +11,7 @@ function fail(message, statusCode = 400) {
 
 function parseJsonObject(raw, label) {
   if (typeof raw !== 'string' || raw.length > 30_000) fail(`${label} response is missing or too large`);
-  const cleaned = raw.trim().replace(/^```(?:json)?\\s*/i, '').replace(/\\s*```$/, '');
+  const cleaned = raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
   try {
     const value = JSON.parse(cleaned);
     if (!value || typeof value !== 'object' || Array.isArray(value)) fail(`${label} response must be a JSON object`);
@@ -27,9 +27,9 @@ function safeSourcePath(fullPath) {
   const relative = fullPath.slice('Alexa/'.length);
   const parts = relative.split('/');
   if (parts.some(part => !part || part.startsWith('.') || part === '..')) return null;
-  if (!/\\.(?:js|jsx|ts|tsx|css|html)$/i.test(parts.at(-1))) return null;
+  if (!/\.(?:js|jsx|ts|tsx|css|html)$/i.test(parts.at(-1))) return null;
   const blocked = new Set(['server', 'auth', 'security', 'secrets', 'permissions', 'deployment', 'deploy', 'workflow', 'android', 'ios']);
-  if (parts.some(part => blocked.has(part.toLowerCase().replace(/\\.[^.]+$/, '')))) return null;
+  if (parts.some(part => blocked.has(part.toLowerCase().replace(/\.[^.]+$/, '')))) return null;
   return relative;
 }
 
@@ -58,7 +58,7 @@ export async function generatePatchFromProposal({ proposal, generate, env = proc
   const repository = env.ALEXA_GITHUB_REPOSITORY;
   const baseRef = env.ALEXA_GITHUB_BASE_REF;
   if (!token || !repository || !baseRef) fail('Read-only GitHub source access is not configured', 503);
-  if (!/^[A-Za-z0-9_.-]+\\/[A-Za-z0-9_.-]+$/.test(repository)) fail('GitHub repository configuration is invalid', 500);
+  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository)) fail('GitHub repository configuration is invalid', 500);
 
   const treeUrl = `${API}/repos/${repository}/git/trees/${encodeURIComponent(baseRef)}?recursive=1`;
   const tree = await githubJson(treeUrl, token, fetchImpl);
@@ -76,7 +76,7 @@ export async function generatePatchFromProposal({ proposal, generate, env = proc
     'Do not select authentication, permissions, security, secrets, server, platform-native, deployment, workflow, or dependency files.',
     'Return ONLY JSON: {"paths":["src/path/to/file.js"]}. Select 1 to 3 exact paths from the supplied manifest. Do not invent paths.',
     JSON.stringify({ proposal, files: candidates.map(item => ({ path: item.path, size: item.size })) })
-  ].join('\\n\\n'));
+  ].join('\n\n'));
   const selection = parseJsonObject(selectionRaw, 'AI file selection');
   if (!Array.isArray(selection.paths) || selection.paths.length < 1 || selection.paths.length > MAX_SOURCE_FILES ||
       selection.paths.some(item => typeof item !== 'string') || new Set(selection.paths).size !== selection.paths.length) {
@@ -92,7 +92,7 @@ export async function generatePatchFromProposal({ proposal, generate, env = proc
     if (file.type !== 'file' || file.encoding !== 'base64' || file.sha !== item.sha || typeof file.content !== 'string') {
       fail('A selected source file changed or could not be read; regenerate against the current branch', 409);
     }
-    const content = Buffer.from(file.content.replace(/\\s/g, ''), 'base64').toString('utf8');
+    const content = Buffer.from(file.content.replace(/\s/g, ''), 'base64').toString('utf8');
     if (Buffer.byteLength(content, 'utf8') > MAX_SOURCE_BYTES) fail('Selected source file exceeds the safe size limit');
     sourceFiles.push({ path: item.path, sha: item.sha, content });
   }
@@ -105,7 +105,7 @@ export async function generatePatchFromProposal({ proposal, generate, env = proc
     'Only replace the exact selected files. Never create files, modify security/auth/permissions, add dependencies, access secrets, use shell commands, or alter workflows.',
     'Keep each complete file under 20000 UTF-8 bytes and the total patch under 50000 bytes. Do not include markdown fences.',
     JSON.stringify({ proposal, sourceFiles })
-  ].join('\\n\\n'));
+  ].join('\n\n'));
   const patch = parseJsonObject(patchRaw, 'AI patch generation');
   if (!Array.isArray(patch.operations) || patch.operations.length < 1 || patch.operations.length > MAX_SOURCE_FILES) {
     fail('AI generated an invalid patch operation list');
