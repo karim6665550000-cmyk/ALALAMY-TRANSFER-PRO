@@ -11,9 +11,13 @@ export function createStore(filePath) {
     if (error.code !== 'ENOENT') throw error;
     data = { feedback: [], proposals: [], implementationRequests: [] };
   }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Improvement store must contain a JSON object');
   data.feedback ??= [];
   data.proposals ??= [];
   data.implementationRequests ??= [];
+  for (const key of ['feedback', 'proposals', 'implementationRequests']) {
+    if (!Array.isArray(data[key])) throw new Error(`Improvement store field ${key} must be an array`);
+  }
 
   function save() {
     const temporaryPath = `${filePath}.${randomUUID()}.tmp`;
