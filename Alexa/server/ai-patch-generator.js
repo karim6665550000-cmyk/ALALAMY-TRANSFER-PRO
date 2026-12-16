@@ -2,7 +2,7 @@ import { validatePatchOperations } from './patch-guard.js';
 
 const API = 'https://api.github.com';
 const MAX_SOURCE_FILES = 3;
-const MAX_SOURCE_BYTES = 20_000;
+const MAX_SOURCE_BYTES = 5_000;
 const MAX_TREE_FILES = 500;
 
 function fail(message, statusCode = 400) {
@@ -67,7 +67,7 @@ export async function generatePatchFromProposal({ proposal, generate, env = proc
     .filter(item => item.type === 'blob' && Number(item.size) <= MAX_SOURCE_BYTES)
     .map(item => ({ path: safeSourcePath(item.path), sha: item.sha, size: item.size }))
     .filter(item => item.path && /^[a-f0-9]{40}$/i.test(item.sha || ''))
-    .slice(0, MAX_TREE_FILES);
+    .slice(0, 40);
   if (!candidates.length) fail('No eligible source files were found for patch generation');
 
   const selectionRaw = await generate([
@@ -87,7 +87,7 @@ export async function generatePatchFromProposal({ proposal, generate, env = proc
 
   const sourceFiles = [];
   for (const item of selected) {
-    const encodedPath = item.path.split('/').map(encodeURIComponent).join('/');
+    const encodedPath = `Alexa/${item.path}`.split('/').map(encodeURIComponent).join('/');
     const file = await githubJson(`${API}/repos/${repository}/contents/${encodedPath}?ref=${encodeURIComponent(baseRef)}`, token, fetchImpl);
     if (file.type !== 'file' || file.encoding !== 'base64' || file.sha !== item.sha || typeof file.content !== 'string') {
       fail('A selected source file changed or could not be read; regenerate against the current branch', 409);
