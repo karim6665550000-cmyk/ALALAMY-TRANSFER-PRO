@@ -140,9 +140,8 @@ app.post('/api/improvement/implementation-requests/:id/generate-patch', requireO
     const patch = await generatePatchFromProposal({
       proposal,
       generate: async prompt => {
-        const chunks = prompt.match(/[\s\S]{1,5000}/g) || [];
         const result = await chatWithAssistant({
-          messages: chunks.map(content => ({ role: 'user', content })),
+          messages: [{ role: 'user', content: prompt }],
           provider: 'auto',
           maxTokens: 7000
         });
