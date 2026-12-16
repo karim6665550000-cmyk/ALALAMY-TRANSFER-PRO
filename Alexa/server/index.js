@@ -163,6 +163,7 @@ app.post('/api/improvement/implementation-requests/:id/generate-patch', requireO
 app.post('/api/improvement/implementation-requests/:id/dispatch', requireOwner, async (req, res) => {
   let dispatchStarted = false;
   try {
+    if (req.body?.confirm !== true) return res.status(400).json({ error: 'Explicit owner confirmation is required to dispatch this reviewed patch' });
     const request = engine.listImplementationRequests().find(item => item.id === req.params.id);
     if (!request) return res.status(404).json({ error: 'Implementation request not found' });
     if (request.status !== 'patch_ready_for_dispatch' || !request.patch?.operations?.length) return res.status(409).json({ error: 'Generate and review a patch before dispatch' });
