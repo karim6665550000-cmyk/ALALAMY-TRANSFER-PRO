@@ -20,6 +20,8 @@ export default function App() {
 
   function apiFetch(path, options = {}) {
     const base = apiBaseUrl.trim().replace(/\/+$/, '');
+    if (!base) throw new Error('لسه رابط خادم ألكسا مش متحدد. انشر الخادم الأول، وبعدها الصق رابط الخدمة هنا.');
+    if (!/^https?:\/\//i.test(base)) throw new Error('رابط الخادم لازم يبدأ بـ https:// أو http://');
     return fetch(base + path, options).then(async response => {
       const type = response.headers.get('content-type') || '';
       if (!type.toLowerCase().includes('application/json')) {
@@ -32,6 +34,12 @@ export default function App() {
   }
 
   useEffect(() => {
+    if (!apiBaseUrl.trim()) {
+      setProviderStatus([]);
+      setSearchConfigured(false);
+      setError('أدخل رابط خادم ألكسا المنشور في الإعدادات لتفعيل المحادثة والبحث.');
+      return;
+    }
     apiFetch('/api/providers').then(data => {
       setProviderStatus(data.providers || []);
       setSearchConfigured(Boolean(data.searchConfigured));
