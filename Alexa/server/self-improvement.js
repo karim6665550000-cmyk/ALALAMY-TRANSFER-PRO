@@ -99,6 +99,26 @@ export function createImprovementEngine({ store, now = () => new Date().toISOStr
     return request;
   }
 
+  function markImplementationDispatched(id, dispatchResult) {
+    const request = store.implementationRequests.find(item => item.id === id);
+    if (!request) throw new Error('Implementation request not found');
+    if (request.status !== 'queued_for_sandbox') throw new Error('Implementation request is not queued');
+    if (!dispatchResult || dispatchResult.dispatched !== true) throw new Error('A confirmed worker dispatch result is required');
+    request.status = 'dispatched_to_sandbox';
+    request.execution = 'dispatched_to_isolated_runner';
+    request.dispatchedAt = now();
+    request.worker = {
+      workflow: dispatchResult.workflow,
+      repository: dispatchResult.repository,
+      workflowRef: dispatchResult.workflowRef,
+      baseRef: dispatchResult.baseRef,
+      operationCount: dispatchResult.operationCount,
+      totalBytes: dispatchResult.totalBytes
+    };
+    request.note = 'Dispatched to an isolated runner. Candidate output requires owner review; no merge or deployment occurs.';
+    store.save();
+    return request;
+  }
   return {
     addFeedback,
     listFeedback: () => [...store.feedback].reverse(),
@@ -107,6 +127,7 @@ export function createImprovementEngine({ store, now = () => new Date().toISOStr
     listProposals: () => [...store.proposals].reverse(),
     approveProposal,
     requestImplementation,
+    markImplementationDispatched,
     listImplementationRequests: () => [...store.implementationRequests].reverse()
   };
 }
