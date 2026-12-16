@@ -130,15 +130,21 @@ app.post('/api/improvement/proposals/:id/request-implementation', requireOwner, 
 });
 
 app.post('/api/improvement/implementation-requests/:id/dispatch', requireOwner, async (req, res) => {
+  let dispatchStarted = false;
   try {
     const request = engine.listImplementationRequests().find(item => item.id === req.params.id);
     if (!request) return res.status(404).json({ error: 'Implementation request not found' });
     if (request.status !== 'queued_for_sandbox') return res.status(409).json({ error: 'Implementation request is not awaiting dispatch' });
     const checked = validatePatchOperations(req.body?.operations);
+    engine.beginImplementationDispatch(req.params.id);
+    dispatchStarted = true;
     const dispatch = await dispatchApprovedPatch({ operations: checked.operations });
     const updated = engine.markImplementationDispatched(req.params.id, dispatch);
     res.status(202).json({ request: updated, dispatch });
   } catch (error) {
+    if (dispatchStarted) {
+      try { engine.markImplementationDispatchFailed(req.params.id); } catch {}
+    }
     res.status(error.statusCode || 400).json({ error: error.message || 'Unable to dispatch the isolated improvement worker' });
   }
 });
