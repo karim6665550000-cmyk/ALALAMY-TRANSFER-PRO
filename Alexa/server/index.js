@@ -1,4 +1,5 @@
 import express from 'express';
+import { timingSafeEqual } from 'node:crypto';
 import { resolve } from 'node:path';
 import { createStore } from './store.js';
 import { createImprovementEngine } from './self-improvement.js';
@@ -21,7 +22,10 @@ const ownerToken = process.env.ALEXA_OWNER_TOKEN;
 function requireOwner(req, res, next) {
   if (!ownerToken) return res.status(503).json({ error: 'Owner approval is not configured on this server' });
   const supplied = req.get('authorization') || '';
-  if (supplied !== `Bearer ${ownerToken}`) return res.status(401).json({ error: 'Owner authentication required' });
+  const expected = Buffer.from(`Bearer ${ownerToken}`);
+  const actual = Buffer.from(supplied);
+  const authorized = actual.length === expected.length && timingSafeEqual(actual, expected);
+  if (!authorized) return res.status(401).json({ error: 'Owner authentication required' });
   next();
 }
 
