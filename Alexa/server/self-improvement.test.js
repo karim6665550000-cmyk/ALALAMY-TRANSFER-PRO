@@ -79,6 +79,7 @@ test('tracks only confirmed isolated worker dispatches', () => {
   const proposal = engine.createProposal({ title: 'Improve voice response', rationale: 'Users need clearer voice feedback.', steps: ['Review voice UX'] });
   engine.approveProposal(proposal.id, true);
   const request = engine.requestImplementation(proposal.id, true);
+  engine.attachGeneratedPatch(request.id, { status: 'patch_ready_for_owner_review', reviewRequired: true, execution: 'not_performed', operations: [{ type: 'replace_file', path: 'src/App.jsx', content: 'updated', expectedSha: 'a'.repeat(40) }] });
   engine.beginImplementationDispatch(request.id);
   assert.throws(() => engine.beginImplementationDispatch(request.id));
   assert.throws(() => engine.markImplementationDispatched(request.id, { dispatched: false }));
@@ -103,7 +104,7 @@ test('returns a failed dispatch to the queue for a safe retry', () => {
   engine.approveProposal(proposal.id, true);
   const request = engine.requestImplementation(proposal.id, true);
   engine.beginImplementationDispatch(request.id);
-  assert.equal(engine.markImplementationDispatchFailed(request.id).status, 'queued_for_sandbox');
+  assert.equal(engine.markImplementationDispatchFailed(request.id).status, 'patch_ready_for_dispatch');
   assert.equal(engine.listImplementationRequests()[0].execution, 'not_started');
   engine.beginImplementationDispatch(request.id);
   assert.equal(engine.markImplementationDispatched(request.id, {
