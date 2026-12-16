@@ -165,6 +165,7 @@ export function createImprovementEngine({ store, now = () => new Date().toISOStr
     listProposals: () => [...store.proposals].reverse(),
     approveProposal,
     requestImplementation,
+    attachGeneratedPatch,
     beginImplementationDispatch,
     markImplementationDispatchFailed,
     markImplementationDispatched,
