@@ -49,7 +49,7 @@ const automaticImprovement = createAutomaticImprovementScheduler({
   generate: async prompt => {
     const result = await chatWithAssistant({
       messages: [{ role: 'user', content: prompt }],
-      provider: 'auto',
+      provider: 'gemini',
       maxTokens: 1800
     });
     return result.reply;
@@ -128,7 +128,7 @@ app.post('/api/improvement/plan-ai', requireOwner, async (req, res) => {
     const proposal = await createAiImprovementProposal({
       feedbackItems: selected,
       generate: async prompt => {
-        const result = await chatWithAssistant({ messages: [{ role: 'user', content: prompt }], provider: 'auto' });
+        const result = await chatWithAssistant({ messages: [{ role: 'user', content: prompt }], provider: 'gemini' });
         return result.reply;
       },
       createProposal: input => engine.createProposal(input)
@@ -166,7 +166,7 @@ app.post('/api/improvement/implementation-requests/:id/generate-patch', requireO
       generate: async prompt => {
         const result = await chatWithAssistant({
           messages: [{ role: 'user', content: prompt }],
-          provider: 'auto',
+          provider: 'gemini',
           maxTokens: 7000
         });
         return result.reply;
