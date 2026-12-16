@@ -4,6 +4,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { resolve } from 'node:path';
 import { createStore } from './store.js';
 import { createImprovementEngine } from './self-improvement.js';
+import { createRateLimiter } from './rate-limit.js';
 import { chatWithAssistant, getProviderStatus } from './providers.js';
 import { isSearchConfigured, searchWeb } from './search.js';
 import { prepareAction } from './actions.js';
@@ -29,6 +30,7 @@ app.use((req, res, next) => {
 const store = await createStore(resolve(process.env.ALEXA_DATA_DIR || './data', 'improvements.json'));
 const engine = createImprovementEngine({ store });
 const ownerToken = process.env.ALEXA_OWNER_TOKEN;
+const feedbackRateLimit = createRateLimiter({ windowMs: 60_000, max: 10 });
 
 function requireOwner(req, res, next) {
   if (!ownerToken) return res.status(503).json({ error: 'Owner approval is not configured on this server' });
@@ -67,7 +69,7 @@ app.post('/api/chat', async (req, res) => {
   }
 });
 
-app.post('/api/improvement/feedback', (req, res) => {
+app.post('/api/improvement/feedback', feedbackRateLimit, (req, res) => {
   try { res.status(201).json({ feedback: engine.addFeedback(req.body || {}) }); }
   catch (error) { res.status(400).json({ error: error.message }); }
 });
