@@ -13,7 +13,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [providerStatus, setProviderStatus] = useState([]);
   const [searchConfigured, setSearchConfigured] = useState(false);
-  const [apiBaseUrl, setApiBaseUrl] = useState(() => { try { return localStorage.getItem('alexa_api_base_url') || import.meta.env.VITE_API_BASE_URL || ''; } catch { return import.meta.env.VITE_API_BASE_URL || ''; } });
+  const [apiBaseUrl, setApiBaseUrl] = useState(() => { try { return localStorage.getItem('alexa_api_base_url') || import.meta.env.VITE_API_BASE_URL || window.location.origin; } catch { return import.meta.env.VITE_API_BASE_URL || window.location.origin; } });
   const [error, setError] = useState('');
   const [pendingAction, setPendingAction] = useState(null);
   const [ownerToken, setOwnerToken] = useState('');
