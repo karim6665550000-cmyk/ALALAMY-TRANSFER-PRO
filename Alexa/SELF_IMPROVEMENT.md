@@ -20,12 +20,14 @@ Alexa should improve continuously while keeping changes observable, reversible, 
 - Public feedback intake is limited to 10 requests per client IP per minute. This in-memory limit is per server process and is not a substitute for a shared rate-limit store in a multi-instance deployment.
 - Store writes use atomic file replacement and validate the persisted JSON structure. This reduces partial-write corruption but does not make local files durable on ephemeral hosting.
 - Set `ALEXA_DATA_DIR` to a mounted persistent-volume directory in production. Without persistent storage, records may be lost when the host replaces the instance.
-- Proposal planning still uses deterministic templates; it does not yet use ChatGPT, Claude, or Gemini to analyze feedback.
+- The existing `/api/improvement/plan` endpoint creates deterministic template proposals.
+- The owner-only `/api/improvement/plan-ai` endpoint can use the configured ChatGPT, Claude, or Gemini provider routing to analyze up to 10 selected feedback items from one category and create a structured proposal. Model output is schema-validated and treated as untrusted; proposals remain pending owner review.
+- AI planning does not inspect the repository, edit files, run commands, or execute generated code.
 - Implementation requests are only queued with status `queued_for_sandbox`. There is no worker that edits code, runs tests, or learns from execution outcomes.
 
 ## Required architecture before autonomous code changes
 1. A trusted backend receives explicit feedback and limited diagnostics.
-2. An AI planner proposes a small, reviewable change with rationale, risk level, and acceptance tests.
+2. The AI planner proposes a small, reviewable change with rationale and steps; the current implementation stops here and does not yet generate or apply patches.
 3. A sandboxed worker applies structured patch operations only to an allowlist of application files, without production secrets or arbitrary shell access.
 4. Fixed verification commands run in an isolated environment with resource and time limits.
 5. Alexa records the diff, test report, retries, and outcome as an auditable improvement history.
