@@ -103,6 +103,7 @@ test('returns a failed dispatch to the queue for a safe retry', () => {
   const proposal = engine.createProposal({ title: 'Improve voice response', rationale: 'Users need clearer voice feedback.', steps: ['Review voice UX'] });
   engine.approveProposal(proposal.id, true);
   const request = engine.requestImplementation(proposal.id, true);
+  engine.attachGeneratedPatch(request.id, { status: 'patch_ready_for_owner_review', reviewRequired: true, execution: 'not_performed', operations: [{ type: 'replace_file', path: 'src/App.jsx', content: 'updated', expectedSha: 'a'.repeat(40) }] });
   engine.beginImplementationDispatch(request.id);
   assert.equal(engine.markImplementationDispatchFailed(request.id).status, 'patch_ready_for_dispatch');
   assert.equal(engine.listImplementationRequests()[0].execution, 'not_started');
