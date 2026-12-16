@@ -67,6 +67,7 @@ test('implementation queue requires approved proposal and a second owner confirm
   engine.approveProposal(p.id, true);
   assert.throws(() => engine.requestImplementation(p.id, false));
   const request = engine.requestImplementation(p.id, true);
+  assert.throws(() => engine.beginImplementationDispatch(request.id));
   assert.equal(request.status, 'queued_for_sandbox');
   assert.equal(request.execution, 'not_started');
   assert.equal(engine.listImplementationRequests().length, 1);
