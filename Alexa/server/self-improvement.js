@@ -99,10 +99,26 @@ export function createImprovementEngine({ store, now = () => new Date().toISOStr
     return request;
   }
 
+  function attachGeneratedPatch(id, patch) {
+    const request = store.implementationRequests.find(item => item.id === id);
+    if (!request) throw new Error('Implementation request not found');
+    if (request.status !== 'queued_for_sandbox') throw new Error('Implementation request is not awaiting patch generation');
+    if (!patch || patch.status !== 'patch_ready_for_owner_review' || patch.reviewRequired !== true ||
+        patch.execution !== 'not_performed' || !Array.isArray(patch.operations) || patch.operations.length < 1) {
+      throw new Error('A validated review-only patch is required');
+    }
+    request.patch = patch;
+    request.status = 'patch_ready_for_dispatch';
+    request.patchGeneratedAt = now();
+    request.note = 'AI patch generated from read-only source files. Owner review is required before separate dispatch.';
+    store.save();
+    return request;
+  }
+
   function beginImplementationDispatch(id) {
     const request = store.implementationRequests.find(item => item.id === id);
     if (!request) throw new Error('Implementation request not found');
-    if (request.status !== 'queued_for_sandbox') throw new Error('Implementation request is not queued');
+    if (request.status !== 'patch_ready_for_dispatch' || !request.patch?.operations?.length) throw new Error('A reviewed generated patch is required before dispatch');
     request.status = 'dispatching';
     request.dispatchStartedAt = now();
     store.save();
