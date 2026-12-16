@@ -86,7 +86,7 @@ async function main() {
   if (!raw || Buffer.byteLength(raw, 'utf8') > 65_000) throw new Error('Missing or oversized patch payload');
   let operations;
   try { operations = JSON.parse(raw); } catch { throw new Error('Patch payload must be valid JSON'); }
-  const result = await applyApprovedPatch(path.resolve(here, '../../Alexa/src'), operations);
+  const result = await applyApprovedPatch(path.resolve(here, '../../Alexa'), operations);
   process.stdout.write(JSON.stringify({ status: 'candidate_applied', ...result }, null, 2));
 }
 
