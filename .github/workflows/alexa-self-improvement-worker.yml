@@ -38,7 +38,7 @@ jobs:
 
       - name: Install project dependencies
         working-directory: Alexa
-        run: npm install --ignore-scripts
+        run: npm install
 
       - name: Apply validated patch in isolated runner
         env:
@@ -57,6 +57,7 @@ jobs:
         if: success()
         run: |
           mkdir -p candidate-artifact
+          git add -N -- Alexa/src
           git diff --binary -- Alexa/src > candidate-artifact/alexa-self-improvement.patch
           cp -R Alexa/src candidate-artifact/src
           printf '%s\n' "Candidate only. Not committed, merged, or deployed." > candidate-artifact/REVIEW.txt
