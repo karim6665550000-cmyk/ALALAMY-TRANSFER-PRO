@@ -63,6 +63,21 @@ async function callGemini(messages, signal, system, maxTokens) {
   return (data.candidates?.[0]?.content?.parts || []).map(part => part.text || '').join('');
 }
 
+async function withTransientRetry(operation, attempts = 3) {
+  let lastError;
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    try {
+      return await operation();
+    } catch (error) {
+      lastError = error;
+      const transient = [502, 503, 504].includes(error.upstreamStatus) || error.name === 'AbortError';
+      if (!transient || attempt === attempts - 1) throw error;
+      await new Promise(resolve => setTimeout(resolve, 700 * (attempt + 1)));
+    }
+  }
+  throw lastError;
+}
+
 export function getProviderStatus() {
   return [
     { id: 'openai', configured: Boolean(process.env.OPENAI_API_KEY), model: OPENAI_MODEL },
@@ -89,9 +104,9 @@ export async function chatWithAssistant({ messages, provider = 'openai', webCont
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 45000);
   try {
-    const reply = selected === 'gemini'
-      ? await callGemini(clean, controller.signal, system, maxTokens)
-      : await callOpenAI(clean, controller.signal, system, maxTokens);
+    const reply = await withTransientRetry(() => selected === 'gemini'
+      ? callGemini(clean, controller.signal, system, maxTokens)
+      : callOpenAI(clean, controller.signal, system, maxTokens));
     if (typeof reply !== 'string' || !reply.trim()) throw new Error(selected === 'gemini' ? 'Gemini رجّع ردًا فارغًا.' : 'OpenAI رجّع ردًا فارغًا.');
     return { reply, provider: selected, task: classifyTask(clean), sources, fallbackUsed: false, attemptedProviders: [selected] };
   } catch (error) {
@@ -100,6 +115,7 @@ export async function chatWithAssistant({ messages, provider = 'openai', webCont
     let publicMessage = 'تعذر الحصول على رد من ' + (selected === 'gemini' ? 'Gemini' : 'OpenAI') + '. حاول مرة أخرى لاحقًا.';
     if (upstreamStatus === 401 || upstreamStatus === 403) publicMessage = selected === 'gemini' ? 'Google Gemini رفض مفتاح API. راجع صلاحية GEMINI_API_KEY وإعدادات Gemini API.' : 'OpenAI رفض مفتاح API. راجع متغير OPENAI_API_KEY على Railway.';
     else if (upstreamStatus === 429) publicMessage = selected === 'gemini' ? 'وصلت إلى حد طلبات Gemini أو الحصة المتاحة. راجع حدود الاستخدام في Google AI Studio.' : 'تم رفض طلب OpenAI بسبب حد الاستخدام أو الرصيد. راجع حدود الاستخدام.';
+    else if ([502, 503, 504].includes(upstreamStatus)) publicMessage = selected === 'gemini' ? 'خدمة Google Gemini مشغولة أو غير متاحة مؤقتًا بعد إعادة المحاولة. حاول مرة أخرى بعد قليل.' : 'خدمة OpenAI غير متاحة مؤقتًا بعد إعادة المحاولة. حاول مرة أخرى بعد قليل.';
     else if (upstreamStatus === 400) publicMessage = selected === 'gemini' ? 'Gemini رفض الطلب أو إعداد النموذج. راجع GEMINI_MODEL على Railway.' : 'OpenAI رفض إعداد الطلب أو النموذج. راجع OPENAI_MODEL على Railway.';
     else if (error.name === 'AbortError') publicMessage = 'استغرق رد مزود الذكاء الاصطناعي وقتًا أطول من المسموح. حاول مرة أخرى.';
     const failure = new Error('AI provider request failed');
