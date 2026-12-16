@@ -99,10 +99,30 @@ export function createImprovementEngine({ store, now = () => new Date().toISOStr
     return request;
   }
 
-  function markImplementationDispatched(id, dispatchResult) {
+  function beginImplementationDispatch(id) {
     const request = store.implementationRequests.find(item => item.id === id);
     if (!request) throw new Error('Implementation request not found');
     if (request.status !== 'queued_for_sandbox') throw new Error('Implementation request is not queued');
+    request.status = 'dispatching';
+    request.dispatchStartedAt = now();
+    store.save();
+    return request;
+  }
+
+  function markImplementationDispatchFailed(id) {
+    const request = store.implementationRequests.find(item => item.id === id);
+    if (!request || request.status !== 'dispatching') return request || null;
+    request.status = 'queued_for_sandbox';
+    request.execution = 'not_started';
+    request.dispatchFailedAt = now();
+    store.save();
+    return request;
+  }
+
+  function markImplementationDispatched(id, dispatchResult) {
+    const request = store.implementationRequests.find(item => item.id === id);
+    if (!request) throw new Error('Implementation request not found');
+    if (request.status !== 'dispatching') throw new Error('Implementation request is not dispatching');
     if (!dispatchResult || dispatchResult.dispatched !== true) throw new Error('A confirmed worker dispatch result is required');
     request.status = 'dispatched_to_sandbox';
     request.execution = 'dispatched_to_isolated_runner';
@@ -127,6 +147,8 @@ export function createImprovementEngine({ store, now = () => new Date().toISOStr
     listProposals: () => [...store.proposals].reverse(),
     approveProposal,
     requestImplementation,
+    beginImplementationDispatch,
+    markImplementationDispatchFailed,
     markImplementationDispatched,
     listImplementationRequests: () => [...store.implementationRequests].reverse()
   };
