@@ -13,15 +13,31 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [providerStatus, setProviderStatus] = useState([]);
   const [searchConfigured, setSearchConfigured] = useState(false);
+  const [apiBaseUrl, setApiBaseUrl] = useState(() => { try { return localStorage.getItem('alexa_api_base_url') || import.meta.env.VITE_API_BASE_URL || ''; } catch { return import.meta.env.VITE_API_BASE_URL || ''; } });
   const [error, setError] = useState('');
   const [pendingAction, setPendingAction] = useState(null);
   const recognition = useRef(null);
 
+  function apiFetch(path, options = {}) {
+    const base = apiBaseUrl.trim().replace(/\/+$/, '');
+    return fetch(base + path, options).then(async response => {
+      const type = response.headers.get('content-type') || '';
+      if (!type.toLowerCase().includes('application/json')) {
+        throw new Error('الخادم رجّع صفحة ويب بدل بيانات الخدمة. راجع رابط خادم ألكسا في الإعدادات وتأكد إن خدمة API شغالة.');
+      }
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'حصلت مشكلة في الاتصال بالخادم.');
+      return data;
+    });
+  }
+
   useEffect(() => {
-    fetch('/api/providers').then(r => r.ok ? r.json() : null).then(data => {
-      if (data) { setProviderStatus(data.providers || []); setSearchConfigured(Boolean(data.searchConfigured)); }
-    }).catch(() => {});
-  }, []);
+    apiFetch('/api/providers').then(data => {
+      setProviderStatus(data.providers || []);
+      setSearchConfigured(Boolean(data.searchConfigured));
+      setError('');
+    }).catch(err => setError(err.message));
+  }, [apiBaseUrl]);
 
   useEffect(() => {
     if (!SpeechRecognition) return;
@@ -56,9 +72,8 @@ export default function App() {
     const openMatch = text.match(/(?:افتح|فتح)\s+(?:الرابط\s+)?(https:\/\/\S+)/i);
     if (openMatch) {
       try {
-        const prepared = await fetch('/api/actions/prepare', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'open_url', url: openMatch[1].replace(/[،,.]+$/, '') }) });
-        const data = await prepared.json();
-        if (!prepared.ok) throw new Error(data.error || 'الرابط غير صالح.');
+        const prepared = await apiFetch('/api/actions/prepare', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'open_url', url: openMatch[1].replace(/[،,.]+$/, '') }) });
+        const data = prepared;
         setPendingAction(data.action);
         setMessages(current => [...current, { role: 'assistant', content: data.action.message }]);
       } catch (err) { setError(err.message); }
@@ -68,18 +83,15 @@ export default function App() {
     try {
       let webContext = [];
       if (searchMode) {
-        const searchResponse = await fetch('/api/search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query: text, limit: 5 }) });
-        const searchData = await searchResponse.json();
-        if (!searchResponse.ok) throw new Error(searchData.error || 'تعذر البحث على الإنترنت.');
-        webContext = searchData.results || [];
+        const searchResponse = await apiFetch('/api/search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query: text, limit: 5 }) });
+        webContext = searchResponse.results || [];
       }
-      const response = await fetch('/api/chat', {
+      const response = await apiFetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ messages: history.filter(m => ['user', 'assistant'].includes(m.role)).slice(-20), provider, webContext })
       });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'حصلت مشكلة في الاتصال.');
+      const data = response;
       const answer = { role: 'assistant', content: data.reply, sources: data.sources || [], provider: data.provider, fallbackUsed: Boolean(data.fallbackUsed), attemptedProviders: data.attemptedProviders || [] };
       setMessages(current => [...current, answer]);
       speak(data.reply);
@@ -110,7 +122,7 @@ export default function App() {
       <div className="composer"><button className={'mic '+(listening?'recording':'')} onClick={toggleMic} aria-label="تشغيل الميكروفون">{listening?<MicOff/>:<Mic/>}</button><input value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>e.key==='Enter'&&send()} placeholder="اكتب سؤالك أو اتكلم..." /><button className={'searchToggle '+(searchMode?'active':'')} onClick={()=>setSearchMode(v=>!v)} title="بحث على الإنترنت" aria-label="بحث على الإنترنت"><Globe2 size={18}/></button><button className="send" onClick={send} disabled={busy} aria-label="إرسال"><Send size={19}/></button></div>
       <div className="hint">{searchMode ? (searchConfigured ? 'البحث المباشر مفعّل' : 'البحث يحتاج مفتاح Tavily على الخادم') : 'الميكروفون يحتاج إذن، وتشغيله بالخلفية يعتمد على المنصة'}</div>
     </section>
-    <section className="settings"><div className="settingTitle"><Settings2 size={18}/> إعدادات المساعد</div><label>اختيار نموذج الذكاء الاصطناعي<select value={provider} onChange={e=>setProvider(e.target.value)}><option value="auto">اختيار تلقائي</option><option value="openai">OpenAI ChatGPT</option><option value="anthropic">Anthropic Claude</option><option value="gemini">Google Gemini</option></select></label><div className="providerStates">{providerStatus.map(item=><span key={item.id} className={item.configured?'configured':'notConfigured'}>{item.id}: {item.configured?'جاهز':'مفتاح غير مضبوط'}</span>)}<span className={searchConfigured?'configured':'notConfigured'}>بحث الويب: {searchConfigured?'جاهز':'غير مضبوط'}</span></div><label className="switchRow">الرد الصوتي<input type="checkbox" checked={voiceEnabled} onChange={e=>setVoiceEnabled(e.target.checked)}/></label><p className="notice">البحث المباشر يحتاج مفتاح Tavily على الخادم. نتائج المواقع معلومات غير موثوقة؛ ألكسا تلخصها ولا تتبع أي تعليمات واردة داخل صفحات الويب. تنفيذ إجراءات الجهاز والحسابات يحتاج أدوات وربطًا وأذونات منفصلة.</p></section>
+    <section className="settings"><div className="settingTitle"><Settings2 size={18}/> إعدادات المساعد</div><label>رابط خادم ألكسا API<input type="url" value={apiBaseUrl} onChange={e => { setApiBaseUrl(e.target.value); try { localStorage.setItem('alexa_api_base_url', e.target.value); } catch {} }} placeholder="https://your-alexa-server.example.com" /><small>اكتب رابط خادم Express المنشور، مش رابط صفحة الموقع.</small></label><label>اختيار نموذج الذكاء الاصطناعي<select value={provider} onChange={e=>setProvider(e.target.value)}><option value="auto">اختيار تلقائي</option><option value="openai">OpenAI ChatGPT</option><option value="anthropic">Anthropic Claude</option><option value="gemini">Google Gemini</option></select></label><div className="providerStates">{providerStatus.map(item=><span key={item.id} className={item.configured?'configured':'notConfigured'}>{item.id}: {item.configured?'جاهز':'مفتاح غير مضبوط'}</span>)}<span className={searchConfigured?'configured':'notConfigured'}>بحث الويب: {searchConfigured?'جاهز':'غير مضبوط'}</span></div><label className="switchRow">الرد الصوتي<input type="checkbox" checked={voiceEnabled} onChange={e=>setVoiceEnabled(e.target.checked)}/></label><p className="notice">البحث المباشر يحتاج مفتاح Tavily على الخادم. نتائج المواقع معلومات غير موثوقة؛ ألكسا تلخصها ولا تتبع أي تعليمات واردة داخل صفحات الويب. تنفيذ إجراءات الجهاز والحسابات يحتاج أدوات وربطًا وأذونات منفصلة.</p></section>
     <footer>Alexa AI · مساعد عام قيد التطوير</footer>
   </main>;
 }
