@@ -12,6 +12,7 @@ import { prepareAction } from './actions.js';
 import { validatePatchOperations } from './patch-guard.js';
 import { dispatchApprovedPatch } from './github-worker.js';
 import { generatePatchFromProposal } from './ai-patch-generator.js';
+import { createAutomaticImprovementScheduler } from './automatic-improvement.js';
 
 const app = express();
 app.use((req, res, next) => {
@@ -35,6 +36,25 @@ const store = await createStore(resolve(process.env.ALEXA_DATA_DIR || './data', 
 const engine = createImprovementEngine({ store });
 const ownerToken = process.env.ALEXA_OWNER_TOKEN;
 const feedbackRateLimit = createRateLimiter({ windowMs: 60_000, max: 10 });
+const configuredReviewHours = Number(process.env.ALEXA_AUTO_IMPROVEMENT_INTERVAL_HOURS || 24);
+const reviewIntervalHours = Number.isFinite(configuredReviewHours)
+  ? Math.min(168, Math.max(6, configuredReviewHours))
+  : 24;
+const automaticImprovement = createAutomaticImprovementScheduler({
+  engine,
+  enabled: process.env.ALEXA_AUTO_IMPROVEMENT_ENABLED === 'true',
+  intervalMs: reviewIntervalHours * 60 * 60 * 1000,
+  minFeedbackItems: 3,
+  maxFeedbackItems: 10,
+  generate: async prompt => {
+    const result = await chatWithAssistant({
+      messages: [{ role: 'user', content: prompt }],
+      provider: 'auto',
+      maxTokens: 1800
+    });
+    return result.reply;
+  }
+});
 
 function requireOwner(req, res, next) {
   if (!ownerToken) return res.status(503).json({ error: 'Owner approval is not configured on this server' });
@@ -81,6 +101,10 @@ app.post('/api/improvement/feedback', feedbackRateLimit, (req, res) => {
 app.get('/api/improvement/feedback', requireOwner, (_req, res) => res.json({ feedback: engine.listFeedback() }));
 app.get('/api/improvement/proposals', requireOwner, (_req, res) => res.json({ proposals: engine.listProposals() }));
 app.get('/api/improvement/implementation-requests', requireOwner, (_req, res) => res.json({ requests: engine.listImplementationRequests() }));
+app.get('/api/improvement/automatic-cycle', requireOwner, (_req, res) => res.json({
+  cycle: automaticImprovement.getStatus(),
+  note: 'Automatic cycles only create pending proposals. They never approve, generate patches, dispatch workers, merge, or deploy.'
+}));
 
 app.post('/api/improvement/proposals', requireOwner, (req, res) => {
   try { res.status(201).json({ proposal: engine.createProposal(req.body || {}) }); }
@@ -186,4 +210,10 @@ app.use((error, _req, res, _next) => {
 });
 
 const port = Number(process.env.PORT || 8787);
-app.listen(port, () => console.log(`Alexa API listening on port ${port}`));
+app.listen(port, () => {
+  automaticImprovement.start();
+  console.log('Alexa API listening on port ' + port);
+  if (automaticImprovement.getStatus().enabled) {
+    console.log('Alexa automatic improvement review enabled; interval: ' + reviewIntervalHours + ' hour(s)');
+  }
+});
