@@ -21,7 +21,7 @@ function validatePath(input) {
   if (segments[0] !== 'src' || segments.some(segment => !segment || segment === '.' || segment === '..' || segment.startsWith('.'))) {
     throw invalid('Only files inside src/ may be changed');
   }
-  if (segments.some(segment => BLOCKED_SEGMENTS.has(segment.toLowerCase()))) throw invalid('Patch path targets a protected area');
+  if (segments.some(segment => BLOCKED_SEGMENTS.has(segment.toLowerCase()) || BLOCKED_SEGMENTS.has(segment.replace(/\\.[^.]*$/, '').toLowerCase()))) throw invalid('Patch path targets a protected area');
   if (!ALLOWED_EXTENSION.test(segments.at(-1))) throw invalid('Patch file type is not allowed');
   return segments.join('/');
 }
