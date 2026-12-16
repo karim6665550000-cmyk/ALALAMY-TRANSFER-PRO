@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createStore } from './store.js';
@@ -31,6 +31,19 @@ test('store initializes missing data files', () => {
     assert.deepEqual(store.feedback, []);
     assert.deepEqual(store.proposals, []);
     assert.deepEqual(store.implementationRequests, []);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('store rejects corrupt JSON and invalid collection shapes', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'alexa-store-'));
+  try {
+    const file = join(directory, 'improvements.json');
+    writeFileSync(file, '{broken');
+    assert.throws(() => createStore(file), SyntaxError);
+    writeFileSync(file, JSON.stringify({ feedback: {}, proposals: [], implementationRequests: [] }));
+    assert.throws(() => createStore(file), /must be an array/);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
