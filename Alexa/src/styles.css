@@ -12,3 +12,18 @@
 .actionButtons .cancelAction{background:transparent;border:1px solid rgba(255,255,255,.2);color:inherit}
 
 .providerMeta{font-size:10px;color:#8d9bbd;margin:5px 3px 0;direction:rtl}
+
+
+/* Animated stylized 3D Alexa character */
+.orbCore{overflow:hidden;position:relative}
+.avatar3d{position:relative;width:104px;height:112px;transform-style:preserve-3d;animation:alexaFloat 4.8s ease-in-out infinite;filter:drop-shadow(0 10px 12px #090d25aa)}
+.avatarFace{position:absolute;z-index:3;left:25px;top:18px;width:56px;height:65px;border-radius:46% 46% 44% 44%;background:linear-gradient(110deg,#f5c8b9 0%,#e7a99d 48%,#bd7e83 100%);box-shadow:inset -7px -3px 10px #8e526b55,inset 5px 4px 8px #fff8;transform:translateZ(12px)}
+.avatarHair{position:absolute;z-index:4;left:21px;top:8px;width:64px;height:77px;border-radius:48% 50% 42% 42%;background:linear-gradient(110deg,#18213d,#39466f 55%,#10162d);clip-path:polygon(8% 0,92% 0,100% 35%,88% 63%,82% 100%,70% 72%,63% 32%,48% 25%,33% 34%,24% 72%,13% 100%,8% 65%,0 36%);transform:translateZ(17px);filter:drop-shadow(0 2px 3px #080c20)}
+.avatarEye{position:absolute;top:29px;width:6px;height:4px;border-radius:50%;background:#28304d;box-shadow:0 0 0 2px #fff4}
+.avatarEye.left{left:13px}.avatarEye.right{right:13px}
+.avatarNose{position:absolute;left:27px;top:32px;width:4px;height:8px;border-right:1px solid #a66d71;border-bottom:1px solid #a66d71;transform:rotate(18deg);opacity:.8}
+.avatarMouth{position:absolute;left:23px;top:46px;width:11px;height:4px;border-bottom:2px solid #9d536b;border-radius:0 0 50% 50%}
+.avatarNeck{position:absolute;z-index:2;left:44px;top:72px;width:20px;height:23px;background:linear-gradient(90deg,#bd7e83,#f0b9a9,#bd7e83);border-radius:5px;transform:translateZ(5px)}
+.avatarShoulders{position:absolute;z-index:2;left:13px;top:88px;width:82px;height:40px;border-radius:50% 50% 12% 12%;background:linear-gradient(100deg,#27396b,#6978c5 48%,#26345f);box-shadow:inset 0 5px 9px #b6c6ff55;transform:translateZ(8px)}
+.avatarGlow{position:absolute;z-index:1;left:8px;top:8px;width:90px;height:90px;border-radius:50%;background:radial-gradient(circle,#9b9aff44,transparent 68%);filter:blur(7px)}
+@keyframes alexaFloat{0%,100%{transform:translateY(2px) rotateY(-5deg)}50%{transform:translateY(-5px) rotateY(5deg)}}
