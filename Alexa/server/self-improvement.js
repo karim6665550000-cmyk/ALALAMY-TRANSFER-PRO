@@ -1,3 +1,4 @@
+import { validatePatchOperations } from './patch-guard.js';
 import { randomUUID } from 'node:crypto';
 
 const ALLOWED_CATEGORIES = new Set(['conversation', 'voice', 'reliability', 'performance', 'accessibility', 'feature']);
@@ -107,7 +108,8 @@ export function createImprovementEngine({ store, now = () => new Date().toISOStr
         patch.execution !== 'not_performed' || !Array.isArray(patch.operations) || patch.operations.length < 1) {
       throw new Error('A validated review-only patch is required');
     }
-    request.patch = patch;
+    const checked = validatePatchOperations(patch.operations);
+    request.patch = { ...patch, operations: checked.operations, totalBytes: checked.totalBytes };
     request.status = 'patch_ready_for_dispatch';
     request.patchGeneratedAt = now();
     request.note = 'AI patch generated from read-only source files. Owner review is required before separate dispatch.';
