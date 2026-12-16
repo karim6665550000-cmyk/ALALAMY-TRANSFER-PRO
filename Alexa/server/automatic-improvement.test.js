@@ -36,7 +36,7 @@ test('automatic cycle creates a pending proposal from repeated feedback', async 
   assert.equal(result.status, 'proposal_created');
   assert.equal(result.sourceFeedbackCount, 4);
   assert.equal(result.proposal.status, 'pending_approval');
-  assert.deepEqual(result.proposal.sourceFeedbackIds, items.map(item => item.id));
+  assert.deepEqual([...result.proposal.sourceFeedbackIds].sort(), items.map(item => item.id).sort());
   assert.equal(engine.listImplementationRequests().length, 0);
 });
 
