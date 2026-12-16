@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { createStore } from './store.js';
 import { createImprovementEngine } from './self-improvement.js';
 import { createRateLimiter } from './rate-limit.js';
+import { createAiImprovementProposal } from './ai-planner.js';
 import { chatWithAssistant, getProviderStatus } from './providers.js';
 import { isSearchConfigured, searchWeb } from './search.js';
 import { prepareAction } from './actions.js';
@@ -86,6 +87,30 @@ app.post('/api/improvement/proposals', requireOwner, (req, res) => {
 app.post('/api/improvement/plan', requireOwner, (req, res) => {
   try { res.status(201).json({ proposal: engine.planFromFeedback(req.body || {}) }); }
   catch (error) { res.status(400).json({ error: error.message }); }
+});
+
+app.post('/api/improvement/plan-ai', requireOwner, async (req, res) => {
+  try {
+    const feedbackIds = req.body?.feedbackIds;
+    if (!Array.isArray(feedbackIds) || feedbackIds.length < 1 || feedbackIds.length > 10 || feedbackIds.some(id => typeof id !== 'string')) {
+      return res.status(400).json({ error: 'Choose 1–10 feedback IDs' });
+    }
+    const allFeedback = engine.listFeedback();
+    const selected = feedbackIds.map(id => allFeedback.find(item => item.id === id));
+    if (selected.some(item => !item)) return res.status(400).json({ error: 'One or more feedback items were not found' });
+    const proposal = await createAiImprovementProposal({
+      feedbackItems: selected,
+      generate: async prompt => {
+        const result = await chatWithAssistant({ messages: [{ role: 'user', content: prompt }], provider: 'auto' });
+        return result.reply;
+      },
+      createProposal: input => engine.createProposal(input)
+    });
+    res.status(201).json({ proposal, planner: 'ai', note: 'Proposal only. Owner review is required; no code was changed or executed.' });
+  } catch (error) {
+    const status = error.statusCode || 400;
+    res.status(status).json({ error: status >= 500 ? 'تعذر إنشاء اقتراح التطوير الذكي حاليًا.' : error.message });
+  }
 });
 
 app.post('/api/improvement/proposals/:id/approve', requireOwner, (req, res) => {
