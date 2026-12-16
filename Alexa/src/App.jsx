@@ -80,7 +80,7 @@ export default function App() {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'حصلت مشكلة في الاتصال.');
-      const answer = { role: 'assistant', content: data.reply, sources: data.sources || [] };
+      const answer = { role: 'assistant', content: data.reply, sources: data.sources || [], provider: data.provider, fallbackUsed: Boolean(data.fallbackUsed), attemptedProviders: data.attemptedProviders || [] };
       setMessages(current => [...current, answer]);
       speak(data.reply);
     } catch (err) {
@@ -104,7 +104,7 @@ export default function App() {
     </section>
     <section className="chat">
       <div className="chatHead"><div><b>المحادثة</b><small>اسأل عن أي موضوع</small></div><span className="online">{busy ? 'بتفكر...' : 'جاهزة'}</span></div>
-      <div className="messages">{messages.map((m,i)=><div className={'message '+m.role} key={i}><div className="avatar">{m.role==='assistant'?<Sparkles size={16}/>:'أنت'}</div><div className="messageBody"><div className="bubble">{m.content}</div>{m.sources?.length>0 && <div className="sourceList"><b>مصادر البحث</b>{m.sources.map((source,index)=><a key={index} href={source.url} target="_blank" rel="noreferrer">{source.title}</a>)}</div>}</div></div>)}{busy && <div className="message assistant"><div className="avatar"><Sparkles size={16}/></div><div className="bubble"><LoaderCircle className="spin" size={17}/> {searchMode?'بدور على الإنترنت وبجهز الرد...':'بجهز الرد...'}</div></div>}</div>
+      <div className="messages">{messages.map((m,i)=><div className={'message '+m.role} key={i}><div className="avatar">{m.role==='assistant'?<Sparkles size={16}/>:'أنت'}</div><div className="messageBody"><div className="bubble">{m.content}</div>{m.provider && <div className="providerMeta">النموذج: {m.provider}{m.fallbackUsed ? ' · تم التحويل تلقائيًا بعد تعطل مزود سابق' : ''}</div>}{m.sources?.length>0 && <div className="sourceList"><b>مصادر البحث</b>{m.sources.map((source,index)=><a key={index} href={source.url} target="_blank" rel="noreferrer">{source.title}</a>)}</div>}</div></div>)}{busy && <div className="message assistant"><div className="avatar"><Sparkles size={16}/></div><div className="bubble"><LoaderCircle className="spin" size={17}/> {searchMode?'بدور على الإنترنت وبجهز الرد...':'بجهز الرد...'}</div></div>}</div>
       {pendingAction && <div className="actionApproval"><div><b>تأكيد تنفيذ الأمر</b><p>{pendingAction.message}</p><small>{pendingAction.host}</small></div><div className="actionButtons"><button onClick={() => { window.open(pendingAction.url, '_blank', 'noopener,noreferrer'); setPendingAction(null); }}>موافق، افتح الرابط</button><button className="cancelAction" onClick={() => setPendingAction(null)}>إلغاء</button></div></div>}
       {error && <div className="errorMsg">{error}</div>}
       <div className="composer"><button className={'mic '+(listening?'recording':'')} onClick={toggleMic} aria-label="تشغيل الميكروفون">{listening?<MicOff/>:<Mic/>}</button><input value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>e.key==='Enter'&&send()} placeholder="اكتب سؤالك أو اتكلم..." /><button className={'searchToggle '+(searchMode?'active':'')} onClick={()=>setSearchMode(v=>!v)} title="بحث على الإنترنت" aria-label="بحث على الإنترنت"><Globe2 size={18}/></button><button className="send" onClick={send} disabled={busy} aria-label="إرسال"><Send size={19}/></button></div>
