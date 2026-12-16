@@ -30,10 +30,10 @@ function chooseProviders(requested, messages) {
   return providerOrder(classifyTask(messages)).filter(name => available.includes(name));
 }
 
-function normalizeMessages(messages) {
+function normalizeMessages(messages, maxContentLength = 6000) {
   if (!Array.isArray(messages) || messages.length < 1 || messages.length > 30) throw Object.assign(new Error('المحادثة لازم تحتوي من رسالة واحدة إلى 30 رسالة.'), { statusCode: 400 });
   const clean = messages.map(item => {
-    if (!item || !['user', 'assistant'].includes(item.role) || typeof item.content !== 'string' || !item.content.trim() || item.content.length > 6000) throw Object.assign(new Error('صيغة الرسالة غير صحيحة.'), { statusCode: 400 });
+    if (!item || !['user', 'assistant'].includes(item.role) || typeof item.content !== 'string' || !item.content.trim() || item.content.length > maxContentLength) throw Object.assign(new Error('صيغة الرسالة غير صحيحة.'), { statusCode: 400 });
     return { role: item.role, content: item.content.trim() };
   });
   if (clean.at(-1).role !== 'user') throw Object.assign(new Error('آخر رسالة لازم تكون من المستخدم.'), { statusCode: 400 });
@@ -96,7 +96,7 @@ export function getProviderStatus() {
 
 export async function chatWithAssistant({ messages, provider = 'auto', webContext, maxTokens = 1400 }) {
   if (!Number.isInteger(maxTokens) || maxTokens < 256 || maxTokens > 8000) throw Object.assign(new Error('حد الإخراج غير صالح.'), { statusCode: 400 });
-  const clean = normalizeMessages(messages);
+  const clean = normalizeMessages(messages, maxTokens > 1400 ? 30_000 : 6000);
   const sources = normalizeWebContext(webContext);
   const candidates = chooseProviders(provider, clean);
   const system = sources.length
