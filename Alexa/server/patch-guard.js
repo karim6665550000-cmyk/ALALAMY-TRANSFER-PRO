@@ -14,6 +14,13 @@ function invalid(message) {
   return error;
 }
 
+function isBlockedSegment(segment) {
+  const lower = segment.toLowerCase();
+  const extensionIndex = lower.lastIndexOf('.');
+  const nameWithoutExtension = extensionIndex > 0 ? lower.slice(0, extensionIndex) : lower;
+  return BLOCKED_SEGMENTS.has(lower) || BLOCKED_SEGMENTS.has(nameWithoutExtension);
+}
+
 function validatePath(input) {
   if (typeof input !== 'string' || !input || input.length > 240) throw invalid('Patch path is invalid');
   if (input.includes('\\') || input.startsWith('/') || /^[a-z]:/i.test(input)) throw invalid('Patch path must be a relative POSIX path');
@@ -21,7 +28,7 @@ function validatePath(input) {
   if (segments[0] !== 'src' || segments.some(segment => !segment || segment === '.' || segment === '..' || segment.startsWith('.'))) {
     throw invalid('Only files inside src/ may be changed');
   }
-  if (segments.some(segment => BLOCKED_SEGMENTS.has(segment.toLowerCase()) || BLOCKED_SEGMENTS.has(segment.replace(/\.[^.]*$/, '').toLowerCase()))) throw invalid('Patch path targets a protected area');
+  if (segments.some(isBlockedSegment)) throw invalid('Patch path targets a protected area');
   if (!ALLOWED_EXTENSION.test(segments.at(-1))) throw invalid('Patch file type is not allowed');
   return segments.join('/');
 }
