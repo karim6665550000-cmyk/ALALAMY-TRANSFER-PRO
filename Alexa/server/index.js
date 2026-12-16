@@ -204,6 +204,15 @@ app.post('/api/improvement/implementation-requests/:id/dispatch', requireOwner, 
     res.status(error.statusCode || 400).json({ error: error.message || 'Unable to dispatch the isolated improvement worker' });
   }
 });
+// Serve the built Vite app from the same origin as the API in production.
+app.use(express.static(resolve(process.cwd(), 'dist')));
+app.get('*', (req, res, next) => {
+  if (req.path.startsWith('/api/')) return res.status(404).json({ error: 'API route not found' });
+  res.sendFile(resolve(process.cwd(), 'dist/index.html'), error => {
+    if (error) next(error);
+  });
+});
+
 app.use((error, _req, res, _next) => {
   if (error instanceof SyntaxError) return res.status(400).json({ error: 'Invalid JSON body' });
   res.status(500).json({ error: 'Internal server error' });
