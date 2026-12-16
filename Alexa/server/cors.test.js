@@ -7,6 +7,11 @@ test('allows the Capacitor Android and iOS origins', () => {
   assert.equal(getCorsHeaders('capacitor://localhost')['Access-Control-Allow-Origin'], 'capacitor://localhost');
 });
 
+test('allows the deployed Alexa web app origin', () => {
+  const origin = 'https://alalamy-transfer-pro-production.up.railway.app';
+  assert.equal(getCorsHeaders(origin)['Access-Control-Allow-Origin'], origin);
+});
+
 test('allows explicitly configured web app origins', () => {
   const headers = getCorsHeaders('https://alexa.example.com', 'https://alexa.example.com, https://staging.example.com');
   assert.equal(headers['Access-Control-Allow-Origin'], 'https://alexa.example.com');
