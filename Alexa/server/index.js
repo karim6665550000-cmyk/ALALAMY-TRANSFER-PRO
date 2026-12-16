@@ -143,7 +143,8 @@ app.post('/api/improvement/implementation-requests/:id/generate-patch', requireO
         const chunks = prompt.match(/[\s\S]{1,5000}/g) || [];
         const result = await chatWithAssistant({
           messages: chunks.map(content => ({ role: 'user', content })),
-          provider: 'auto'
+          provider: 'auto',
+          maxTokens: 7000
         });
         return result.reply;
       }
