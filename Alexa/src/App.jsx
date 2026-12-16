@@ -16,6 +16,15 @@ export default function App() {
   const [apiBaseUrl, setApiBaseUrl] = useState(() => { try { return localStorage.getItem('alexa_api_base_url') || import.meta.env.VITE_API_BASE_URL || ''; } catch { return import.meta.env.VITE_API_BASE_URL || ''; } });
   const [error, setError] = useState('');
   const [pendingAction, setPendingAction] = useState(null);
+  const [ownerToken, setOwnerToken] = useState('');
+  const [ownerBusy, setOwnerBusy] = useState(false);
+  const [ownerError, setOwnerError] = useState('');
+  const [feedbackItems, setFeedbackItems] = useState([]);
+  const [proposals, setProposals] = useState([]);
+  const [implementationRequests, setImplementationRequests] = useState([]);
+  const [selectedFeedback, setSelectedFeedback] = useState([]);
+  const [feedbackCategory, setFeedbackCategory] = useState('reliability');
+  const [feedbackDraft, setFeedbackDraft] = useState('');
   const recognition = useRef(null);
   const settingsRef = useRef(null);
 
@@ -115,6 +124,74 @@ export default function App() {
     else { try { recognition.current.start(); setListening(true); } catch { setListening(false); } }
   }
 
+  async function ownerRequest(path, options = {}) {
+    if (!ownerToken.trim()) throw new Error('أدخل رمز المالك أولاً. الرمز لا يُحفظ على الجهاز.');
+    return apiFetch(path, {
+      ...options,
+      headers: { ...(options.headers || {}), Authorization: 'Bearer ' + ownerToken.trim() }
+    });
+  }
+
+  async function refreshImprovementState() {
+    setOwnerBusy(true); setOwnerError('');
+    try {
+      const [feedbackData, proposalData, requestData] = await Promise.all([
+        ownerRequest('/api/improvement/feedback'),
+        ownerRequest('/api/improvement/proposals'),
+        ownerRequest('/api/improvement/implementation-requests')
+      ]);
+      setFeedbackItems(feedbackData.feedback || []);
+      setProposals(proposalData.proposals || []);
+      setImplementationRequests(requestData.requests || []);
+    } catch (err) { setOwnerError(err.message); }
+    finally { setOwnerBusy(false); }
+  }
+
+  async function submitImprovementFeedback() {
+    if (!feedbackDraft.trim()) return;
+    setOwnerBusy(true); setOwnerError('');
+    try {
+      await apiFetch('/api/improvement/feedback', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ category: feedbackCategory, message: feedbackDraft.trim(), rating: 0 })
+      });
+      setFeedbackDraft('');
+      await refreshImprovementState();
+    } catch (err) { setOwnerError(err.message); }
+    finally { setOwnerBusy(false); }
+  }
+
+  async function createAiProposal() {
+    if (!selectedFeedback.length) { setOwnerError('اختار ملاحظة واحدة على الأقل.'); return; }
+    if (selectedFeedback.length > 10) { setOwnerError('اختار 10 ملاحظات بحد أقصى في كل مرة.'); return; }
+    const selectedCategories = new Set(feedbackItems.filter(item => selectedFeedback.includes(item.id)).map(item => item.category));
+    if (selectedCategories.size > 1) { setOwnerError('اختار ملاحظات من نفس التصنيف في كل اقتراح.'); return; }
+    setOwnerBusy(true); setOwnerError('');
+    try {
+      await ownerRequest('/api/improvement/plan-ai', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ feedbackIds: selectedFeedback })
+      });
+      setSelectedFeedback([]);
+      await refreshImprovementState();
+    } catch (err) { setOwnerError(err.message); }
+    finally { setOwnerBusy(false); }
+  }
+
+  async function dispatchReviewedPatch(id) {
+    if (!window.confirm('هل توافق على إرسال التعديل الذي راجعته إلى بيئة الاختبار المعزولة؟ لن يتم دمجه أو نشره.')) return;
+    await runOwnerStep('/api/improvement/implementation-requests/' + id + '/dispatch', { confirm: true });
+  }
+
+  async function runOwnerStep(path, body = {}) {
+    setOwnerBusy(true); setOwnerError('');
+    try {
+      await ownerRequest(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      await refreshImprovementState();
+    } catch (err) { setOwnerError(err.message); }
+    finally { setOwnerBusy(false); }
+  }
+
   return <main className="shell">
     <header className="topbar"><div className="brand"><div className="brandIcon"><Sparkles size={20}/></div><div><b>ALEXA</b><small>مساعدتك الذكية</small></div></div><button className="iconBtn" title="الإعدادات" aria-label="الإعدادات" onClick={() => settingsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}><Settings2/></button></header>
     <section className="hero">
@@ -130,6 +207,25 @@ export default function App() {
       {error && <div className="errorMsg">{error}</div>}
       <div className="composer"><button className={'mic '+(listening?'recording':'')} onClick={toggleMic} aria-label="تشغيل الميكروفون">{listening?<MicOff/>:<Mic/>}</button><input value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>e.key==='Enter'&&send()} placeholder="اكتب سؤالك أو اتكلم..." /><button className={'searchToggle '+(searchMode?'active':'')} onClick={()=>setSearchMode(v=>!v)} title="بحث على الإنترنت" aria-label="بحث على الإنترنت"><Globe2 size={18}/></button><button className="send" onClick={send} disabled={busy} aria-label="إرسال"><Send size={19}/></button></div>
       <div className="hint">{searchMode ? (searchConfigured ? 'البحث المباشر مفعّل' : 'البحث يحتاج مفتاح Tavily على الخادم') : 'الميكروفون يحتاج إذن، وتشغيله بالخلفية يعتمد على المنصة'}</div>
+    </section>
+    <section className="settings improvementPanel">
+      <div className="settingTitle"><ShieldCheck size={18}/> التطوير الذاتي لألكسا</div>
+      <p className="ownerIntro">تجمع ألكسا الملاحظات، وتقترح تحسينات، وتولّد تعديلات برمجية قابلة للمراجعة. لا يتم إرسال أي تعديل للعامل المعزول إلا بتأكيد منفصل.</p>
+      <label className="ownerTokenLabel">رمز المالك API<input type="password" value={ownerToken} onChange={e=>setOwnerToken(e.target.value)} placeholder="ALEXA_OWNER_TOKEN" autoComplete="off"/><small>يُستخدم في الذاكرة أثناء الجلسة فقط ولا يُحفظ في التخزين المحلي.</small></label>
+      <div className="ownerActions"><button onClick={refreshImprovementState} disabled={ownerBusy || !ownerToken.trim()}>{ownerBusy?'جاري التحميل...':'تحميل لوحة التطوير'}</button></div>
+      <div className="ownerFeedbackForm">
+        <b>إضافة ملاحظة لتحسين ألكسا</b>
+        <select value={feedbackCategory} onChange={e=>setFeedbackCategory(e.target.value)}>
+          <option value="conversation">المحادثة</option><option value="voice">الصوت</option><option value="reliability">الاعتمادية</option><option value="performance">الأداء</option><option value="accessibility">سهولة الاستخدام</option><option value="feature">ميزة جديدة</option>
+        </select>
+        <textarea value={feedbackDraft} onChange={e=>setFeedbackDraft(e.target.value)} placeholder="اكتب المشكلة أو التحسين المطلوب..." rows={3}/>
+        <button onClick={submitImprovementFeedback} disabled={ownerBusy || !feedbackDraft.trim()}>حفظ الملاحظة</button>
+      </div>
+      {feedbackItems.length>0 && <div className="ownerList"><b>الملاحظات المسجلة</b>{feedbackItems.map(item=><label className="ownerCheck" key={item.id}><input type="checkbox" checked={selectedFeedback.includes(item.id)} onChange={e=>setSelectedFeedback(old=>e.target.checked?[...old,item.id]:old.filter(id=>id!==item.id))}/><span><b>{item.category}</b> · {item.message}</span></label>)}<button onClick={createAiProposal} disabled={ownerBusy || !selectedFeedback.length}>حلّل الملاحظات وأنشئ اقتراح AI</button></div>}
+      {proposals.length>0 && <div className="ownerList"><b>اقتراحات التحسين</b>{proposals.map(item=><article className="ownerItem" key={item.id}><b>{item.title}</b><small>{item.status} · مستوى المخاطر: {item.risk}</small><p>{item.rationale}</p>{item.status==='pending_approval' && <button onClick={()=>runOwnerStep('/api/improvement/proposals/'+item.id+'/approve',{confirm:true})} disabled={ownerBusy}>موافقة على الاقتراح</button>}{item.status==='approved_for_review' && <button onClick={()=>runOwnerStep('/api/improvement/proposals/'+item.id+'/request-implementation',{confirm:true})} disabled={ownerBusy}>طلب تنفيذ في البيئة المعزولة</button>}</article>)}</div>}
+      {implementationRequests.length>0 && <div className="ownerList"><b>طلبات التنفيذ والتعديلات</b>{implementationRequests.map(item=><article className="ownerItem" key={item.id}><b>{item.title}</b><small>الحالة: {item.status}</small>{item.status==='queued_for_sandbox' && <button onClick={()=>runOwnerStep('/api/improvement/implementation-requests/'+item.id+'/generate-patch')} disabled={ownerBusy}>ولّد التعديل البرمجي بالذكاء الاصطناعي</button>}{item.patch?.operations?.length>0 && <div className="patchReview"><b>التعديل المقترح للمراجعة</b>{item.patch.operations.map((op,index)=><details key={index}><summary>{op.type} · {op.path} · SHA {op.expectedSha?.slice(0,10)}</summary><pre>{op.content}</pre></details>)}<button onClick={()=>dispatchReviewedPatch(item.id)} disabled={ownerBusy || item.status!=='patch_ready_for_dispatch'}>أوافق على التعديل وأرسله للاختبار المعزول</button></div>}</article>)}</div>}
+      {ownerError && <div className="errorMsg">{ownerError}</div>}
+      <p className="ownerNote">مهم: توليد التعديل لا يغيّر ملفات GitHub. الإرسال يشغّل اختبارًا معزولًا وينتج ملف مراجعة فقط؛ لا يوجد دمج أو نشر تلقائي.</p>
     </section>
     <section className="settings" ref={settingsRef}><div className="settingTitle"><Settings2 size={18}/> إعدادات المساعد</div><label>رابط خادم ألكسا API<input type="url" value={apiBaseUrl} onChange={e => { setApiBaseUrl(e.target.value); try { localStorage.setItem('alexa_api_base_url', e.target.value); } catch {} }} placeholder="https://your-alexa-server.example.com" /><small>اكتب رابط خادم Express المنشور، مش رابط صفحة الموقع.</small></label><label>اختيار نموذج الذكاء الاصطناعي<select value={provider} onChange={e=>setProvider(e.target.value)}><option value="auto">اختيار تلقائي</option><option value="openai">OpenAI ChatGPT</option><option value="anthropic">Anthropic Claude</option><option value="gemini">Google Gemini</option></select></label><div className="providerStates">{providerStatus.map(item=><span key={item.id} className={item.configured?'configured':'notConfigured'}>{item.id}: {item.configured?'جاهز':'مفتاح غير مضبوط'}</span>)}<span className={searchConfigured?'configured':'notConfigured'}>بحث الويب: {searchConfigured?'جاهز':'غير مضبوط'}</span></div><label className="switchRow">الرد الصوتي<input type="checkbox" checked={voiceEnabled} onChange={e=>setVoiceEnabled(e.target.checked)}/></label><p className="notice">البحث المباشر يحتاج مفتاح Tavily على الخادم. نتائج المواقع معلومات غير موثوقة؛ ألكسا تلخصها ولا تتبع أي تعليمات واردة داخل صفحات الويب. تنفيذ إجراءات الجهاز والحسابات يحتاج أدوات وربطًا وأذونات منفصلة.</p></section>
     <footer>Alexa AI · مساعد عام قيد التطوير</footer>

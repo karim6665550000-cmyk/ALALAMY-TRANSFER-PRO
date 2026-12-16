@@ -20,6 +20,8 @@ A general-purpose Egyptian Arabic assistant starter. The web interface supports 
 - `GEMINI_API_KEY`, optional `GEMINI_MODEL`
 - `TAVILY_API_KEY` enables live web search.
 - `ALEXA_OWNER_TOKEN` protects owner-only improvement endpoints.
+- `ALEXA_GITHUB_READ_TOKEN` reads the source tree and selected files for AI patch generation. Grant Contents: read only.
+- `ALEXA_GITHUB_TOKEN`, `ALEXA_GITHUB_REPOSITORY`, `ALEXA_GITHUB_WORKFLOW_REF`, and `ALEXA_GITHUB_BASE_REF` optionally connect owner-reviewed patches to the isolated GitHub Actions worker. Use a separate narrowly scoped token with Actions: write; never expose either token to the browser.
 
 At least one model provider key is required for real AI responses. Tavily is optional. Keep all keys on the backend.
 
@@ -27,7 +29,9 @@ At least one model provider key is required for real AI responses. Tavily is opt
 - Open-domain conversation through a configured AI provider.
 - Egyptian Arabic browser speech recognition and speech synthesis where supported by the browser; the exact voice depends on installed platform voices.
 - Optional web search; sources are shown under answers when search mode is enabled.
-- Feedback collection and owner-reviewed self-improvement proposals. A fully autonomous code-writing worker is not implemented yet.
+- Feedback collection, AI-generated improvement plans, owner approval, AI patch generation from a read-only source snapshot, and a source-only isolated patch worker. The generator selects up to two eligible files under `Alexa/src`, verifies Git blob SHAs, and produces bounded replacement operations. The worker validates patches, rejects symlinks and stale file hashes, applies changes on an ephemeral runner, runs fixed tests/build checks, and uploads a review-only artifact.
+- The owner flow is: approve proposal → request implementation → generate AI patch → review patch → explicitly dispatch to the isolated worker. Generation never writes repository files; dispatch requires a separate owner-authenticated action.
+- The workflow must exist on the configured workflow ref (normally the repository default branch). Candidate artifacts are not committed, merged, or deployed automatically.
 - No unrestricted device control: Android/iOS native permissions and separate integrations are required for each device action.
 - Sending messages, deleting files, purchases, publishing, and other consequential actions must require explicit confirmation.
 - Wake-word and background microphone operation require native Android/iOS work and are not guaranteed in a browser.

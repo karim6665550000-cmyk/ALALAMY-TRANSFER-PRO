@@ -30,10 +30,10 @@ function chooseProviders(requested, messages) {
   return providerOrder(classifyTask(messages)).filter(name => available.includes(name));
 }
 
-function normalizeMessages(messages) {
+function normalizeMessages(messages, maxContentLength = 6000) {
   if (!Array.isArray(messages) || messages.length < 1 || messages.length > 30) throw Object.assign(new Error('المحادثة لازم تحتوي من رسالة واحدة إلى 30 رسالة.'), { statusCode: 400 });
   const clean = messages.map(item => {
-    if (!item || !['user', 'assistant'].includes(item.role) || typeof item.content !== 'string' || !item.content.trim() || item.content.length > 6000) throw Object.assign(new Error('صيغة الرسالة غير صحيحة.'), { statusCode: 400 });
+    if (!item || !['user', 'assistant'].includes(item.role) || typeof item.content !== 'string' || !item.content.trim() || item.content.length > maxContentLength) throw Object.assign(new Error('صيغة الرسالة غير صحيحة.'), { statusCode: 400 });
     return { role: item.role, content: item.content.trim() };
   });
   if (clean.at(-1).role !== 'user') throw Object.assign(new Error('آخر رسالة لازم تكون من المستخدم.'), { statusCode: 400 });
@@ -57,32 +57,32 @@ async function readProviderResponse(response, provider) {
   return data;
 }
 
-async function callOpenAI(messages, signal, system) {
+async function callOpenAI(messages, signal, system, maxTokens) {
   const response = await fetch('https://api.openai.com/v1/chat/completions', {
     method: 'POST', signal,
     headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: CONFIG.openai.model, messages: [{ role: 'system', content: system }, ...messages], temperature: 0.7 })
+    body: JSON.stringify({ model: CONFIG.openai.model, messages: [{ role: 'system', content: system }, ...messages], temperature: 0.7, max_tokens: maxTokens })
   });
   const data = await readProviderResponse(response, 'OpenAI');
   return data.choices?.[0]?.message?.content || '';
 }
 
-async function callAnthropic(messages, signal, system) {
+async function callAnthropic(messages, signal, system, maxTokens) {
   const response = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST', signal,
     headers: { 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-    body: JSON.stringify({ model: CONFIG.anthropic.model, max_tokens: 1400, system, messages })
+    body: JSON.stringify({ model: CONFIG.anthropic.model, max_tokens: maxTokens, system, messages })
   });
   const data = await readProviderResponse(response, 'Anthropic');
   return (data.content || []).filter(part => part.type === 'text').map(part => part.text).join('\n');
 }
 
-async function callGemini(messages, signal, system) {
+async function callGemini(messages, signal, system, maxTokens) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${CONFIG.gemini.model}:generateContent`;
   const contents = messages.map(item => ({ role: item.role === 'assistant' ? 'model' : 'user', parts: [{ text: item.content }] }));
   const response = await fetch(url, {
     method: 'POST', signal, headers: { 'content-type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
-    body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents, generationConfig: { temperature: 0.7, maxOutputTokens: 1400 } })
+    body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents, generationConfig: { temperature: 0.7, maxOutputTokens: maxTokens } })
   });
   const data = await readProviderResponse(response, 'Gemini');
   return (data.candidates?.[0]?.content?.parts || []).map(part => part.text || '').join('');
@@ -94,8 +94,9 @@ export function getProviderStatus() {
   return Object.entries(CONFIG).map(([id, config]) => ({ id, configured: Boolean(process.env[config.key]), model: config.model }));
 }
 
-export async function chatWithAssistant({ messages, provider = 'auto', webContext }) {
-  const clean = normalizeMessages(messages);
+export async function chatWithAssistant({ messages, provider = 'auto', webContext, maxTokens = 1400 }) {
+  if (!Number.isInteger(maxTokens) || maxTokens < 256 || maxTokens > 8000) throw Object.assign(new Error('حد الإخراج غير صالح.'), { statusCode: 400 });
+  const clean = normalizeMessages(messages, maxTokens > 1400 ? 30_000 : 6000);
   const sources = normalizeWebContext(webContext);
   const candidates = chooseProviders(provider, clean);
   const system = sources.length
@@ -107,7 +108,7 @@ export async function chatWithAssistant({ messages, provider = 'auto', webContex
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 30000);
     try {
-      const reply = await PROVIDER_CALLS[selected](clean, controller.signal, system);
+      const reply = await PROVIDER_CALLS[selected](clean, controller.signal, system, maxTokens);
       if (typeof reply !== 'string' || !reply.trim()) throw new Error('المزود رجّع ردًا فارغًا.');
       return {
         reply,

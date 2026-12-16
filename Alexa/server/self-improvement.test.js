@@ -67,9 +67,50 @@ test('implementation queue requires approved proposal and a second owner confirm
   engine.approveProposal(p.id, true);
   assert.throws(() => engine.requestImplementation(p.id, false));
   const request = engine.requestImplementation(p.id, true);
+  assert.throws(() => engine.beginImplementationDispatch(request.id));
   assert.equal(request.status, 'queued_for_sandbox');
   assert.equal(request.execution, 'not_started');
   assert.equal(engine.listImplementationRequests().length, 1);
   assert.equal(engine.listProposals()[0].status, 'implementation_queued');
   assert.throws(() => engine.requestImplementation(p.id, true));
+});
+
+test('tracks only confirmed isolated worker dispatches', () => {
+  const { engine } = fixture();
+  const proposal = engine.createProposal({ title: 'Improve voice response', rationale: 'Users need clearer voice feedback.', steps: ['Review voice UX'] });
+  engine.approveProposal(proposal.id, true);
+  const request = engine.requestImplementation(proposal.id, true);
+  engine.attachGeneratedPatch(request.id, { status: 'patch_ready_for_owner_review', reviewRequired: true, execution: 'not_performed', operations: [{ type: 'replace_file', path: 'src/App.jsx', content: 'updated', expectedSha: 'a'.repeat(40) }] });
+  engine.beginImplementationDispatch(request.id);
+  assert.throws(() => engine.beginImplementationDispatch(request.id));
+  assert.throws(() => engine.markImplementationDispatched(request.id, { dispatched: false }));
+  const updated = engine.markImplementationDispatched(request.id, {
+    dispatched: true,
+    workflow: 'alexa-self-improvement-worker.yml',
+    repository: 'owner/repository',
+    workflowRef: 'main',
+    baseRef: 'feature/alexa-self-improvement-worker',
+    operationCount: 1,
+    totalBytes: 12
+  });
+  assert.equal(updated.status, 'dispatched_to_sandbox');
+  assert.equal(updated.execution, 'dispatched_to_isolated_runner');
+  assert.equal(engine.listImplementationRequests()[0].worker.operationCount, 1);
+  assert.throws(() => engine.markImplementationDispatched(request.id, { dispatched: true }));
+});
+
+test('returns a failed dispatch to the queue for a safe retry', () => {
+  const { engine } = fixture();
+  const proposal = engine.createProposal({ title: 'Improve voice response', rationale: 'Users need clearer voice feedback.', steps: ['Review voice UX'] });
+  engine.approveProposal(proposal.id, true);
+  const request = engine.requestImplementation(proposal.id, true);
+  engine.attachGeneratedPatch(request.id, { status: 'patch_ready_for_owner_review', reviewRequired: true, execution: 'not_performed', operations: [{ type: 'replace_file', path: 'src/App.jsx', content: 'updated', expectedSha: 'a'.repeat(40) }] });
+  engine.beginImplementationDispatch(request.id);
+  assert.equal(engine.markImplementationDispatchFailed(request.id).status, 'patch_ready_for_dispatch');
+  assert.equal(engine.listImplementationRequests()[0].execution, 'not_started');
+  engine.beginImplementationDispatch(request.id);
+  assert.equal(engine.markImplementationDispatched(request.id, {
+    dispatched: true, workflow: 'worker.yml', repository: 'owner/repo',
+    workflowRef: 'main', baseRef: 'main', operationCount: 1, totalBytes: 1
+  }).status, 'dispatched_to_sandbox');
 });

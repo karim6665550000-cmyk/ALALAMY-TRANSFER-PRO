@@ -9,6 +9,9 @@ import { createAiImprovementProposal } from './ai-planner.js';
 import { chatWithAssistant, getProviderStatus } from './providers.js';
 import { isSearchConfigured, searchWeb } from './search.js';
 import { prepareAction } from './actions.js';
+import { validatePatchOperations } from './patch-guard.js';
+import { dispatchApprovedPatch } from './github-worker.js';
+import { generatePatchFromProposal } from './ai-patch-generator.js';
 
 const app = express();
 app.use((req, res, next) => {
@@ -127,6 +130,56 @@ app.post('/api/improvement/proposals/:id/request-implementation', requireOwner, 
   } catch (error) { res.status(400).json({ error: error.message }); }
 });
 
+app.post('/api/improvement/implementation-requests/:id/generate-patch', requireOwner, async (req, res) => {
+  try {
+    const request = engine.listImplementationRequests().find(item => item.id === req.params.id);
+    if (!request) return res.status(404).json({ error: 'Implementation request not found' });
+    if (request.status !== 'queued_for_sandbox') return res.status(409).json({ error: 'Implementation request is not awaiting patch generation' });
+    const proposal = engine.listProposals().find(item => item.id === request.proposalId);
+    if (!proposal || proposal.status !== 'implementation_queued') return res.status(409).json({ error: 'The source proposal is not in the implementation queue' });
+    const patch = await generatePatchFromProposal({
+      proposal,
+      generate: async prompt => {
+        const result = await chatWithAssistant({
+          messages: [{ role: 'user', content: prompt }],
+          provider: 'auto',
+          maxTokens: 7000
+        });
+        return result.reply;
+      }
+    });
+    const updated = engine.attachGeneratedPatch(req.params.id, patch);
+    res.status(201).json({
+      request: updated,
+      patch: { ...patch, operations: patch.operations.map(({ content, ...operation }) => ({ ...operation, contentBytes: Buffer.byteLength(content, 'utf8') })) },
+      note: 'AI-generated patch is ready for owner review. No files were changed and no worker was dispatched.'
+    });
+  } catch (error) {
+    const status = error.statusCode || 400;
+    res.status(status).json({ error: status >= 500 ? 'تعذر توليد التعديل الذكي حاليًا. راجع إعدادات GitHub ومزود الذكاء الاصطناعي.' : error.message });
+  }
+});
+
+app.post('/api/improvement/implementation-requests/:id/dispatch', requireOwner, async (req, res) => {
+  let dispatchStarted = false;
+  try {
+    if (req.body?.confirm !== true) return res.status(400).json({ error: 'Explicit owner confirmation is required to dispatch this reviewed patch' });
+    const request = engine.listImplementationRequests().find(item => item.id === req.params.id);
+    if (!request) return res.status(404).json({ error: 'Implementation request not found' });
+    if (request.status !== 'patch_ready_for_dispatch' || !request.patch?.operations?.length) return res.status(409).json({ error: 'Generate and review a patch before dispatch' });
+    const checked = validatePatchOperations(request.patch.operations);
+    engine.beginImplementationDispatch(req.params.id);
+    dispatchStarted = true;
+    const dispatch = await dispatchApprovedPatch({ operations: checked.operations });
+    const updated = engine.markImplementationDispatched(req.params.id, dispatch);
+    res.status(202).json({ request: updated, dispatch });
+  } catch (error) {
+    if (dispatchStarted) {
+      try { engine.markImplementationDispatchFailed(req.params.id); } catch {}
+    }
+    res.status(error.statusCode || 400).json({ error: error.message || 'Unable to dispatch the isolated improvement worker' });
+  }
+});
 app.use((error, _req, res, _next) => {
   if (error instanceof SyntaxError) return res.status(400).json({ error: 'Invalid JSON body' });
   res.status(500).json({ error: 'Internal server error' });
