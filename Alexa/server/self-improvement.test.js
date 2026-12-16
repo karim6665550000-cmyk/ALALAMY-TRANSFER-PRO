@@ -73,3 +73,24 @@ test('implementation queue requires approved proposal and a second owner confirm
   assert.equal(engine.listProposals()[0].status, 'implementation_queued');
   assert.throws(() => engine.requestImplementation(p.id, true));
 });
+
+test('tracks only confirmed isolated worker dispatches', () => {
+  const { engine } = fixture();
+  const proposal = engine.createProposal({ title: 'Improve voice response', rationale: 'Users need clearer voice feedback.', steps: ['Review voice UX'] });
+  engine.approveProposal(proposal.id, true);
+  const request = engine.requestImplementation(proposal.id, true);
+  assert.throws(() => engine.markImplementationDispatched(request.id, { dispatched: false }));
+  const updated = engine.markImplementationDispatched(request.id, {
+    dispatched: true,
+    workflow: 'alexa-self-improvement-worker.yml',
+    repository: 'owner/repository',
+    workflowRef: 'main',
+    baseRef: 'feature/alexa-self-improvement-worker',
+    operationCount: 1,
+    totalBytes: 12
+  });
+  assert.equal(updated.status, 'dispatched_to_sandbox');
+  assert.equal(updated.execution, 'dispatched_to_isolated_runner');
+  assert.equal(engine.listImplementationRequests()[0].worker.operationCount, 1);
+  assert.throws(() => engine.markImplementationDispatched(request.id, { dispatched: true }));
+});
