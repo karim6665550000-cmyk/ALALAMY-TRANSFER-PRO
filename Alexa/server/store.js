@@ -1,8 +1,9 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 export function createStore(filePath) {
-  mkdirSync(dirname(filePath), { recursive: true });
+  mkdirSync(dirname(filePath), { recursive: true, mode: 0o700 });
   let data;
   try {
     data = JSON.parse(readFileSync(filePath, 'utf8'));
@@ -13,14 +14,28 @@ export function createStore(filePath) {
   data.feedback ??= [];
   data.proposals ??= [];
   data.implementationRequests ??= [];
+
+  function save() {
+    const temporaryPath = `${filePath}.${randomUUID()}.tmp`;
+    const serialized = JSON.stringify({
+      feedback: data.feedback,
+      proposals: data.proposals,
+      implementationRequests: data.implementationRequests
+    }, null, 2);
+
+    try {
+      writeFileSync(temporaryPath, serialized, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+      renameSync(temporaryPath, filePath);
+    } catch (error) {
+      try { unlinkSync(temporaryPath); } catch {}
+      throw error;
+    }
+  }
+
   return {
     feedback: data.feedback,
     proposals: data.proposals,
     implementationRequests: data.implementationRequests,
-    save: () => writeFileSync(filePath, JSON.stringify({
-      feedback: data.feedback,
-      proposals: data.proposals,
-      implementationRequests: data.implementationRequests
-    }, null, 2), { mode: 0o600 })
+    save
   };
 }
