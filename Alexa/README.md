@@ -21,7 +21,7 @@ A general-purpose Egyptian Arabic assistant starter. The web interface supports 
 - `TAVILY_API_KEY` enables live web search.
 - `ALEXA_OWNER_TOKEN` protects owner-only improvement endpoints.
 - `ALEXA_GITHUB_READ_TOKEN` reads the source tree and selected files for AI patch generation. Grant Contents: read only.
-- `ALEXA_GITHUB_TOKEN`, `ALEXA_GITHUB_REPOSITORY`, `ALEXA_GITHUB_WORKFLOW_REF`, and `ALEXA_GITHUB_BASE_REF` optionally connect owner-reviewed patches to the isolated GitHub Actions worker. Use a separate narrowly scoped token with Actions: write; never expose either token to the browser.
+- `ALEXA_GITHUB_TOKEN`, `ALEXA_GITHUB_REPOSITORY`, `ALEXA_GITHUB_WORKFLOW_REF`, and `ALEXA_GITHUB_BASE_REF` (set to `main` so generation and the isolated worker always use the current default-branch source) optionally connect owner-reviewed patches to the isolated GitHub Actions worker. Use a separate narrowly scoped token with Actions: write; never expose either token to the browser.
 
 At least one model provider key is required for real AI responses. Tavily is optional. Keep all keys on the backend.
 
