@@ -32,7 +32,7 @@ async function readProviderResponse(response) {
   let data;
   try { data = await response.json(); }
   catch { throw new Error('OpenAI returned an unreadable response'); }
-  if (!response.ok) throw new Error(data.error?.message || 'OpenAI request failed with HTTP ' + response.status);
+  if (!response.ok) throw Object.assign(new Error(data.error?.message || 'OpenAI request failed with HTTP ' + response.status), { upstreamStatus: response.status, upstreamCode: data.error?.code || null, upstreamType: data.error?.type || null });
   return data;
 }
 
@@ -68,8 +68,16 @@ export async function chatWithAssistant({ messages, provider = 'openai', webCont
     if (typeof reply !== 'string' || !reply.trim()) throw new Error('OpenAI رجّع ردًا فارغًا.');
     return { reply, provider: 'openai', task: classifyTask(clean), sources, fallbackUsed: false, attemptedProviders: ['openai'] };
   } catch (error) {
-    const failure = new Error('تعذر الحصول على رد من OpenAI. راجع المفتاح أو حاول لاحقًا.');
+    const upstreamStatus = error.upstreamStatus || null;
+    console.error('[Alexa] OpenAI request failed', { status: upstreamStatus, code: error.upstreamCode || null, type: error.upstreamType || null, name: error.name || 'Error' });
+    let publicMessage = 'تعذر الحصول على رد من OpenAI. حاول مرة أخرى لاحقًا.';
+    if (upstreamStatus === 401 || upstreamStatus === 403) publicMessage = 'OpenAI رفض مفتاح API. أنشئ مفتاحًا جديدًا وتأكد من إضافته في متغير OPENAI_API_KEY على Railway.';
+    else if (upstreamStatus === 429) publicMessage = 'تم رفض طلب OpenAI بسبب حد الاستخدام أو الرصيد أو معدل الطلبات. راجع الفوترة وحدود الاستخدام في حساب OpenAI API.';
+    else if (upstreamStatus === 400) publicMessage = 'OpenAI رفض إعداد الطلب أو النموذج. راجع إعداد OPENAI_MODEL على Railway.';
+    else if (error.name === 'AbortError') publicMessage = 'استغرق رد OpenAI وقتًا أطول من المسموح. حاول مرة أخرى.';
+    const failure = new Error('OpenAI request failed');
     failure.statusCode = 502;
+    failure.publicMessage = publicMessage;
     failure.cause = error.name === 'AbortError' ? 'timeout' : 'upstream_error';
     throw failure;
   } finally {
