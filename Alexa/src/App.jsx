@@ -163,6 +163,9 @@ export default function App() {
 
   async function createAiProposal() {
     if (!selectedFeedback.length) { setOwnerError('اختار ملاحظة واحدة على الأقل.'); return; }
+    if (selectedFeedback.length > 10) { setOwnerError('اختار 10 ملاحظات بحد أقصى في كل مرة.'); return; }
+    const selectedCategories = new Set(feedbackItems.filter(item => selectedFeedback.includes(item.id)).map(item => item.category));
+    if (selectedCategories.size > 1) { setOwnerError('اختار ملاحظات من نفس التصنيف في كل اقتراح.'); return; }
     setOwnerBusy(true); setOwnerError('');
     try {
       await ownerRequest('/api/improvement/plan-ai', {
