@@ -10,7 +10,7 @@ on:
       base_ref:
         description: Branch or commit to test against
         required: true
-        default: feature/alexa-self-improvement-worker
+        default: main
         type: string
 
 permissions:
