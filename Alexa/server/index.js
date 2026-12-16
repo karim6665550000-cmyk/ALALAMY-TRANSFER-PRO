@@ -9,6 +9,8 @@ import { createAiImprovementProposal } from './ai-planner.js';
 import { chatWithAssistant, getProviderStatus } from './providers.js';
 import { isSearchConfigured, searchWeb } from './search.js';
 import { prepareAction } from './actions.js';
+import { validatePatchOperations } from './patch-guard.js';
+import { dispatchApprovedPatch } from './github-worker.js';
 
 const app = express();
 app.use((req, res, next) => {
@@ -127,6 +129,19 @@ app.post('/api/improvement/proposals/:id/request-implementation', requireOwner, 
   } catch (error) { res.status(400).json({ error: error.message }); }
 });
 
+app.post('/api/improvement/implementation-requests/:id/dispatch', requireOwner, async (req, res) => {
+  try {
+    const request = engine.listImplementationRequests().find(item => item.id === req.params.id);
+    if (!request) return res.status(404).json({ error: 'Implementation request not found' });
+    if (request.status !== 'queued_for_sandbox') return res.status(409).json({ error: 'Implementation request is not awaiting dispatch' });
+    const checked = validatePatchOperations(req.body?.operations);
+    const dispatch = await dispatchApprovedPatch({ operations: checked.operations });
+    const updated = engine.markImplementationDispatched(req.params.id, dispatch);
+    res.status(202).json({ request: updated, dispatch });
+  } catch (error) {
+    res.status(error.statusCode || 400).json({ error: error.message || 'Unable to dispatch the isolated improvement worker' });
+  }
+});
 app.use((error, _req, res, _next) => {
   if (error instanceof SyntaxError) return res.status(400).json({ error: 'Invalid JSON body' });
   res.status(500).json({ error: 'Internal server error' });
