@@ -9,11 +9,13 @@
     "preview": "vite preview --host 0.0.0.0",
     "server": "node server/index.js",
     "test": "node --test server/*.test.js",
-    "android:sync": "cap sync android"
+    "android:sync": "cap sync android",
+    "ios:sync": "cap sync ios"
   },
   "dependencies": {
     "@capacitor/android": "^6.2.1",
     "@capacitor/core": "^6.2.1",
+    "@capacitor/ios": "^6.2.1",
     "express": "^4.21.2",
     "lucide-react": "^0.468.0",
     "react": "^18.3.1",
