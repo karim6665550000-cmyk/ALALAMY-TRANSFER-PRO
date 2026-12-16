@@ -79,3 +79,25 @@ test('an explicitly selected provider does not silently switch to another provid
     else process.env.GEMINI_API_KEY = oldKeys.GEMINI_API_KEY;
   }
 });
+
+test('supports bounded long-form server prompts for source patch generation', async () => {
+  const oldKey = process.env.OPENAI_API_KEY;
+  const oldFetch = globalThis.fetch;
+  process.env.OPENAI_API_KEY = 'test-openai-key';
+  let requestBody;
+  globalThis.fetch = async (_url, options) => {
+    requestBody = JSON.parse(options.body);
+    return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: '{"operations":[]}' } }] }) };
+  };
+  try {
+    const longPrompt = 'x'.repeat(12_000);
+    const result = await chatWithAssistant({ provider: 'openai', messages: [{ role: 'user', content: longPrompt }], maxTokens: 7000 });
+    assert.equal(result.reply, '{"operations":[]}');
+    assert.equal(requestBody.max_tokens, 7000);
+    await assert.rejects(() => chatWithAssistant({ messages: [{ role: 'user', content: 'test' }], maxTokens: 9000 }), /حد الإخراج/);
+  } finally {
+    globalThis.fetch = oldFetch;
+    if (oldKey === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = oldKey;
+  }
+});
