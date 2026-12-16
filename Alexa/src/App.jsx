@@ -178,6 +178,11 @@ export default function App() {
     finally { setOwnerBusy(false); }
   }
 
+  async function dispatchReviewedPatch(id) {
+    if (!window.confirm('هل توافق على إرسال التعديل الذي راجعته إلى بيئة الاختبار المعزولة؟ لن يتم دمجه أو نشره.')) return;
+    await runOwnerStep('/api/improvement/implementation-requests/' + id + '/dispatch', { confirm: true });
+  }
+
   async function runOwnerStep(path, body = {}) {
     setOwnerBusy(true); setOwnerError('');
     try {
@@ -218,7 +223,7 @@ export default function App() {
       </div>
       {feedbackItems.length>0 && <div className="ownerList"><b>الملاحظات المسجلة</b>{feedbackItems.map(item=><label className="ownerCheck" key={item.id}><input type="checkbox" checked={selectedFeedback.includes(item.id)} onChange={e=>setSelectedFeedback(old=>e.target.checked?[...old,item.id]:old.filter(id=>id!==item.id))}/><span><b>{item.category}</b> · {item.message}</span></label>)}<button onClick={createAiProposal} disabled={ownerBusy || !selectedFeedback.length}>حلّل الملاحظات وأنشئ اقتراح AI</button></div>}
       {proposals.length>0 && <div className="ownerList"><b>اقتراحات التحسين</b>{proposals.map(item=><article className="ownerItem" key={item.id}><b>{item.title}</b><small>{item.status} · مستوى المخاطر: {item.risk}</small><p>{item.rationale}</p>{item.status==='pending_approval' && <button onClick={()=>runOwnerStep('/api/improvement/proposals/'+item.id+'/approve',{confirm:true})} disabled={ownerBusy}>موافقة على الاقتراح</button>}{item.status==='approved_for_review' && <button onClick={()=>runOwnerStep('/api/improvement/proposals/'+item.id+'/request-implementation',{confirm:true})} disabled={ownerBusy}>طلب تنفيذ في البيئة المعزولة</button>}</article>)}</div>}
-      {implementationRequests.length>0 && <div className="ownerList"><b>طلبات التنفيذ والتعديلات</b>{implementationRequests.map(item=><article className="ownerItem" key={item.id}><b>{item.title}</b><small>الحالة: {item.status}</small>{item.status==='queued_for_sandbox' && <button onClick={()=>runOwnerStep('/api/improvement/implementation-requests/'+item.id+'/generate-patch')} disabled={ownerBusy}>ولّد التعديل البرمجي بالذكاء الاصطناعي</button>}{item.patch?.operations?.length>0 && <div className="patchReview"><b>التعديل المقترح للمراجعة</b>{item.patch.operations.map((op,index)=><details key={index}><summary>{op.type} · {op.path} · SHA {op.expectedSha?.slice(0,10)}</summary><pre>{op.content}</pre></details>)}<button onClick={()=>runOwnerStep('/api/improvement/implementation-requests/'+item.id+'/dispatch',{confirm:true})} disabled={ownerBusy || item.status!=='patch_ready_for_dispatch'}>أوافق على التعديل وأرسله للاختبار المعزول</button></div>}</article>)}</div>}
+      {implementationRequests.length>0 && <div className="ownerList"><b>طلبات التنفيذ والتعديلات</b>{implementationRequests.map(item=><article className="ownerItem" key={item.id}><b>{item.title}</b><small>الحالة: {item.status}</small>{item.status==='queued_for_sandbox' && <button onClick={()=>runOwnerStep('/api/improvement/implementation-requests/'+item.id+'/generate-patch')} disabled={ownerBusy}>ولّد التعديل البرمجي بالذكاء الاصطناعي</button>}{item.patch?.operations?.length>0 && <div className="patchReview"><b>التعديل المقترح للمراجعة</b>{item.patch.operations.map((op,index)=><details key={index}><summary>{op.type} · {op.path} · SHA {op.expectedSha?.slice(0,10)}</summary><pre>{op.content}</pre></details>)}<button onClick={()=>dispatchReviewedPatch(item.id)} disabled={ownerBusy || item.status!=='patch_ready_for_dispatch'}>أوافق على التعديل وأرسله للاختبار المعزول</button></div>}</article>)}</div>}
       {ownerError && <div className="errorMsg">{ownerError}</div>}
       <p className="ownerNote">مهم: توليد التعديل لا يغيّر ملفات GitHub. الإرسال يشغّل اختبارًا معزولًا وينتج ملف مراجعة فقط؛ لا يوجد دمج أو نشر تلقائي.</p>
     </section>
