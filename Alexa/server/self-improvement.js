@@ -130,7 +130,7 @@ export function createImprovementEngine({ store, now = () => new Date().toISOStr
   function markImplementationDispatchFailed(id) {
     const request = store.implementationRequests.find(item => item.id === id);
     if (!request || request.status !== 'dispatching') return request || null;
-    request.status = 'queued_for_sandbox';
+    request.status = request.patch?.operations?.length ? 'patch_ready_for_dispatch' : 'queued_for_sandbox';
     request.execution = 'not_started';
     request.dispatchFailedAt = now();
     store.save();
