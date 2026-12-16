@@ -79,6 +79,8 @@ test('tracks only confirmed isolated worker dispatches', () => {
   const proposal = engine.createProposal({ title: 'Improve voice response', rationale: 'Users need clearer voice feedback.', steps: ['Review voice UX'] });
   engine.approveProposal(proposal.id, true);
   const request = engine.requestImplementation(proposal.id, true);
+  engine.beginImplementationDispatch(request.id);
+  assert.throws(() => engine.beginImplementationDispatch(request.id));
   assert.throws(() => engine.markImplementationDispatched(request.id, { dispatched: false }));
   const updated = engine.markImplementationDispatched(request.id, {
     dispatched: true,
@@ -93,4 +95,19 @@ test('tracks only confirmed isolated worker dispatches', () => {
   assert.equal(updated.execution, 'dispatched_to_isolated_runner');
   assert.equal(engine.listImplementationRequests()[0].worker.operationCount, 1);
   assert.throws(() => engine.markImplementationDispatched(request.id, { dispatched: true }));
+});
+
+test('returns a failed dispatch to the queue for a safe retry', () => {
+  const { engine } = fixture();
+  const proposal = engine.createProposal({ title: 'Improve voice response', rationale: 'Users need clearer voice feedback.', steps: ['Review voice UX'] });
+  engine.approveProposal(proposal.id, true);
+  const request = engine.requestImplementation(proposal.id, true);
+  engine.beginImplementationDispatch(request.id);
+  assert.equal(engine.markImplementationDispatchFailed(request.id).status, 'queued_for_sandbox');
+  assert.equal(engine.listImplementationRequests()[0].execution, 'not_started');
+  engine.beginImplementationDispatch(request.id);
+  assert.equal(engine.markImplementationDispatched(request.id, {
+    dispatched: true, workflow: 'worker.yml', repository: 'owner/repo',
+    workflowRef: 'main', baseRef: 'main', operationCount: 1, totalBytes: 1
+  }).status, 'dispatched_to_sandbox');
 });
