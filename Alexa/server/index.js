@@ -1,4 +1,5 @@
 import express from 'express';
+import { getCorsHeaders } from './cors.js';
 import { timingSafeEqual } from 'node:crypto';
 import { resolve } from 'node:path';
 import { createStore } from './store.js';
@@ -8,6 +9,16 @@ import { isSearchConfigured, searchWeb } from './search.js';
 import { prepareAction } from './actions.js';
 
 const app = express();
+app.use((req, res, next) => {
+  const origin = req.get('origin');
+  const corsHeaders = getCorsHeaders(origin, process.env.ALEXA_ALLOWED_ORIGINS);
+  if (origin && !corsHeaders) return res.status(403).json({ error: 'هذا المصدر غير مسموح له بالاتصال بخادم ألكسا.' });
+  if (corsHeaders) {
+    for (const [name, value] of Object.entries(corsHeaders)) res.setHeader(name, value);
+  }
+  if (req.method === 'OPTIONS') return res.sendStatus(204);
+  next();
+});
 app.use(express.json({ limit: '32kb' }));
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
