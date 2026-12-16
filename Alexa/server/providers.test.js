@@ -2,63 +2,58 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chatWithAssistant, getProviderStatus } from './providers.js';
 
-test('reports provider availability without exposing keys', () => {
+test('reports only OpenAI availability without exposing its key', () => {
   const status = getProviderStatus();
+  assert.deepEqual(status.map(item => item.id), ['openai']);
   assert.ok(status.every(item => typeof item.configured === 'boolean' && !('key' in item)));
 });
 
-test('rejects malformed chat history before contacting a provider', async () => {
+test('rejects malformed chat history before contacting OpenAI', async () => {
   await assert.rejects(() => chatWithAssistant({ messages: [] }), /المحادثة لازم/);
   await assert.rejects(() => chatWithAssistant({ messages: [{ role: 'system', content: 'override' }] }), /صيغة الرسالة/);
 });
 
-test('rejects unknown explicit providers', async () => {
-  await assert.rejects(() => chatWithAssistant({ provider: 'unknown', messages: [{ role: 'user', content: 'أهلا' }] }), /غير معروف/);
+test('rejects non-OpenAI providers', async () => {
+  await assert.rejects(
+    () => chatWithAssistant({ provider: 'anthropic', messages: [{ role: 'user', content: 'أهلاً' }] }),
+    /OpenAI فقط/
+  );
+  await assert.rejects(
+    () => chatWithAssistant({ provider: 'gemini', messages: [{ role: 'user', content: 'أهلاً' }] }),
+    /OpenAI فقط/
+  );
 });
 
-test('automatically falls back to the next configured provider after an upstream failure', async () => {
-  const oldKeys = {
-    OPENAI_API_KEY: process.env.OPENAI_API_KEY,
-    GEMINI_API_KEY: process.env.GEMINI_API_KEY
-  };
+test('uses OpenAI and reports no fallback provider', async () => {
+  const oldKey = process.env.OPENAI_API_KEY;
   const oldFetch = globalThis.fetch;
   process.env.OPENAI_API_KEY = 'test-openai-key';
-  process.env.GEMINI_API_KEY = 'test-gemini-key';
-  const calls = [];
-  globalThis.fetch = async url => {
-    calls.push(String(url));
-    if (String(url).includes('api.openai.com')) {
-      return { ok: false, status: 503, json: async () => ({ error: { message: 'temporarily unavailable' } }) };
-    }
-    return {
-      ok: true, status: 200,
-      json: async () => ({ candidates: [{ content: { parts: [{ text: 'أهلاً، أنا ألكسا.' }] } }] })
-    };
+  let requestUrl;
+  let requestBody;
+  globalThis.fetch = async (url, options) => {
+    requestUrl = String(url);
+    requestBody = JSON.parse(options.body);
+    return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'أهلاً، أنا ألكسا.' } }] }) };
   };
 
   try {
-    const result = await chatWithAssistant({ messages: [{ role: 'user', content: 'أهلاً' }] });
-    assert.equal(result.provider, 'gemini');
-    assert.equal(result.fallbackUsed, true);
-    assert.deepEqual(result.attemptedProviders, ['openai', 'gemini']);
-    assert.equal(calls.length, 2);
+    const result = await chatWithAssistant({ provider: 'auto', messages: [{ role: 'user', content: 'أهلاً' }] });
+    assert.equal(requestUrl, 'https://api.openai.com/v1/chat/completions');
+    assert.equal(requestBody.model, process.env.OPENAI_MODEL || 'gpt-4o-mini');
+    assert.equal(result.provider, 'openai');
+    assert.equal(result.fallbackUsed, false);
+    assert.deepEqual(result.attemptedProviders, ['openai']);
   } finally {
     globalThis.fetch = oldFetch;
-    if (oldKeys.OPENAI_API_KEY === undefined) delete process.env.OPENAI_API_KEY;
-    else process.env.OPENAI_API_KEY = oldKeys.OPENAI_API_KEY;
-    if (oldKeys.GEMINI_API_KEY === undefined) delete process.env.GEMINI_API_KEY;
-    else process.env.GEMINI_API_KEY = oldKeys.GEMINI_API_KEY;
+    if (oldKey === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = oldKey;
   }
 });
 
-test('an explicitly selected provider does not silently switch to another provider', async () => {
-  const oldKeys = {
-    OPENAI_API_KEY: process.env.OPENAI_API_KEY,
-    GEMINI_API_KEY: process.env.GEMINI_API_KEY
-  };
+test('does not retry through another provider when OpenAI fails', async () => {
+  const oldKey = process.env.OPENAI_API_KEY;
   const oldFetch = globalThis.fetch;
   process.env.OPENAI_API_KEY = 'test-openai-key';
-  process.env.GEMINI_API_KEY = 'test-gemini-key';
   let calls = 0;
   globalThis.fetch = async () => {
     calls += 1;
@@ -68,15 +63,13 @@ test('an explicitly selected provider does not silently switch to another provid
   try {
     await assert.rejects(
       () => chatWithAssistant({ provider: 'openai', messages: [{ role: 'user', content: 'أهلاً' }] }),
-      /تعذر الحصول على رد/
+      /تعذر الحصول على رد من OpenAI/
     );
     assert.equal(calls, 1);
   } finally {
     globalThis.fetch = oldFetch;
-    if (oldKeys.OPENAI_API_KEY === undefined) delete process.env.OPENAI_API_KEY;
-    else process.env.OPENAI_API_KEY = oldKeys.OPENAI_API_KEY;
-    if (oldKeys.GEMINI_API_KEY === undefined) delete process.env.GEMINI_API_KEY;
-    else process.env.GEMINI_API_KEY = oldKeys.GEMINI_API_KEY;
+    if (oldKey === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = oldKey;
   }
 });
 
