@@ -7,7 +7,7 @@ import { createStore } from './store.js';
 import { createImprovementEngine } from './self-improvement.js';
 import { createRateLimiter } from './rate-limit.js';
 import { createAiImprovementProposal } from './ai-planner.js';
-import { chatWithAssistant, getProviderStatus } from './providers.js';
+import { chatWithAssistant, getProviderStatus, streamChatWithAssistant } from './providers.js';
 import { isSearchConfigured, searchWeb } from './search.js';
 import { prepareAction } from './actions.js';
 import { validatePatchOperations } from './patch-guard.js';
@@ -120,6 +120,33 @@ app.post('/api/search', async (req, res) => {
 app.post('/api/actions/prepare', (req, res) => {
   try { res.json({ action: prepareAction(req.body || {}) }); }
   catch (error) { res.status(error.statusCode || 400).json({ error: error.message }); }
+});
+
+app.post('/api/chat/stream', async (req, res) => {
+  const controller = new AbortController();
+  res.on('close', () => { if (!res.writableEnded) controller.abort(); });
+  try {
+    res.status(200);
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders?.();
+    const sendEvent = payload => res.write('data: ' + JSON.stringify(payload) + '\\n\\n');
+    for await (const event of streamChatWithAssistant({ ...(req.body || {}), signal: controller.signal })) {
+      if (controller.signal.aborted || res.destroyed) break;
+      sendEvent(event);
+    }
+    if (!res.destroyed && !res.writableEnded) res.end();
+  } catch (error) {
+    const status = error.statusCode || 500;
+    const message = status >= 500 ? (error.publicMessage || 'تعذر إكمال الطلب حاليًا. راجع إعدادات Gemini على الخادم.') : error.message;
+    if (!res.headersSent) return res.status(status).json({ error: message });
+    if (!res.destroyed && !res.writableEnded) {
+      res.write('data: ' + JSON.stringify({ type: 'error', error: message }) + '\\n\\n');
+      res.end();
+    }
+  }
 });
 
 app.post('/api/chat', async (req, res) => {
