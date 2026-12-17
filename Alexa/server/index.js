@@ -14,8 +14,10 @@ import { validatePatchOperations } from './patch-guard.js';
 import { dispatchApprovedPatch } from './github-worker.js';
 import { generatePatchFromProposal } from './ai-patch-generator.js';
 import { createAutomaticImprovementScheduler } from './automatic-improvement.js';
+import { createOperationalTelemetry, createTelemetryMiddleware } from './telemetry.js';
 
 const app = express();
+const telemetry = createOperationalTelemetry();
 app.use((req, res, next) => {
   const origin = req.get('origin');
   const corsHeaders = getCorsHeaders(origin, process.env.ALEXA_ALLOWED_ORIGINS);
@@ -32,6 +34,7 @@ app.use((req, res, next) => {
   res.setHeader('Referrer-Policy', 'no-referrer');
   next();
 });
+app.use(createTelemetryMiddleware(telemetry));
 
 const store = await createStore(resolve(process.env.ALEXA_DATA_DIR || './data', 'improvements.json'));
 const engine = createImprovementEngine({ store });
@@ -69,6 +72,7 @@ function requireOwner(req, res, next) {
 
 app.get('/api/health', (_req, res) => res.json({ status: 'ok', service: 'alexa-assistant', mode: 'provider-chat-search-and-approval-gated-tools' }));
 app.get('/api/providers', (_req, res) => res.json({ providers: getProviderStatus(), searchConfigured: isSearchConfigured() }));
+app.get('/api/improvement/telemetry', requireOwner, (_req, res) => res.json({ telemetry: telemetry.snapshot() }));
 
 
 app.post('/api/live-token', async (_req, res) => {
