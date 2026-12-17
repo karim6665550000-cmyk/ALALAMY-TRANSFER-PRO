@@ -267,6 +267,9 @@ export default function App() {
         <b>مراقبة الأداء والتطوير التلقائي</b>
         <p>الطلبات المسجلة: {operationalTelemetry.totals.requests} · الأخطاء: {operationalTelemetry.totals.errors}</p>
         <p>دورة التحليل التلقائي: {automaticCycle?.enabled ? 'مفعّلة' : 'متوقفة'} · آخر حالة: {automaticCycle?.lastStatus || 'لم تبدأ'}</p>
+        <p>آخر تشغيل: {automaticCycle?.lastRunAt ? new Date(automaticCycle.lastRunAt).toLocaleString('ar-EG') : 'لم يتم التشغيل بعد'}</p>
+        {automaticCycle?.lastError && <small role="status">آخر خطأ في التحليل: {automaticCycle.lastError}</small>}
+        <small>التحليل التلقائي ينشئ اقتراحات فقط، ولا يغيّر الكود أو ينشر تحديثات.</small>
         <small>{operationalTelemetry.privacy}</small>
         {operationalTelemetry.routes.map(item => <article className="ownerItem" key={item.route}>
           <b>{item.route}</b>
