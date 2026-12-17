@@ -105,7 +105,7 @@ export default function App() {
         const searchResponse = await apiFetch('/api/search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query: text, limit: 5 }) });
         webContext = searchResponse.results || [];
       }
-      const base = apiBaseUrl.trim().replace(/\\/+$/, '');
+      const base = apiBaseUrl.trim().replace(/\/+$/, '');
       const response = await fetch(base + '/api/chat/stream', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Accept': 'text/event-stream' },
@@ -143,7 +143,7 @@ export default function App() {
       while (true) {
         const { value, done } = await reader.read();
         buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
-        const lines = buffer.split(/\\r?\\n/);
+        const lines = buffer.split(/\r?\n/);
         buffer = lines.pop() || '';
         for (const line of lines) processLine(line);
         if (done) break;
@@ -155,6 +155,7 @@ export default function App() {
         : item));
       speak(reply);
     } catch (err) {
+      setMessages(current => current.length && current[current.length - 1].role === 'assistant' && !current[current.length - 1].content ? current.slice(0, -1) : current);
       setError(err.message || 'مش قادر أوصل للخدمة دلوقتي.');
     } finally { setBusy(false); }
   }
