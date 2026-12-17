@@ -105,16 +105,58 @@ export default function App() {
         const searchResponse = await apiFetch('/api/search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query: text, limit: 5 }) });
         webContext = searchResponse.results || [];
       }
-      const response = await apiFetch('/api/chat', {
+      const base = apiBaseUrl.trim().replace(/\/+$/, '');
+      const response = await fetch(base + '/api/chat/stream', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'Accept': 'text/event-stream' },
         body: JSON.stringify({ messages: history.filter(m => ['user', 'assistant'].includes(m.role)).slice(-20), provider, webContext })
       });
-      const data = response;
-      const answer = { role: 'assistant', content: data.reply, sources: data.sources || [], provider: data.provider, fallbackUsed: Boolean(data.fallbackUsed), attemptedProviders: data.attemptedProviders || [] };
-      setMessages(current => [...current, answer]);
-      speak(data.reply);
+      if (!response.ok) {
+        const type = response.headers.get('content-type') || '';
+        const data = type.includes('application/json') ? await response.json() : {};
+        throw new Error(data.error || 'حصلت مشكلة في الاتصال بالخادم.');
+      }
+      if (!response.body) throw new Error('المتصفح لا يدعم استقبال الرد المباشر.');
+      const type = response.headers.get('content-type') || '';
+      if (!type.includes('text/event-stream')) throw new Error('الخادم لم يفتح قناة الرد المباشر. حدّث نسخة الخادم.');
+      setMessages(current => [...current, { role: 'assistant', content: '' }]);
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let reply = '';
+      let metadata = {};
+      const processLine = line => {
+        if (!line.startsWith('data:')) return;
+        const raw = line.slice(5).trim();
+        if (!raw) return;
+        let event;
+        try { event = JSON.parse(raw); } catch { return; }
+        if (event.type === 'delta' && typeof event.text === 'string') {
+          reply += event.text;
+          setMessages(current => current.map((item, index) => index === current.length - 1 && item.role === 'assistant' ? { ...item, content: reply } : item));
+        } else if (event.type === 'complete') {
+          metadata = event;
+        } else if (event.type === 'error') {
+          throw new Error(event.error || 'تعذر إكمال الرد.');
+        }
+      };
+      while (true) {
+        const { value, done } = await reader.read();
+        buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
+        const lines = buffer.split(/\r?\n/);
+        buffer = lines.pop() || '';
+        for (const line of lines) processLine(line);
+        if (done) break;
+      }
+      if (buffer.trim()) processLine(buffer);
+      if (!metadata.provider) throw new Error('الاتصال اتقطع قبل ما Gemini يكمّل الرد. حاول تاني.');
+      if (!reply.trim()) throw new Error('ألكسا ما استلمتش رد من Gemini. حاول تاني.');
+      setMessages(current => current.map((item, index) => index === current.length - 1 && item.role === 'assistant'
+        ? { ...item, content: reply, sources: metadata.sources || [], provider: metadata.provider || 'gemini', fallbackUsed: false, attemptedProviders: ['gemini'] }
+        : item));
+      speak(reply);
     } catch (err) {
+      setMessages(current => current.length && current[current.length - 1].role === 'assistant' && !current[current.length - 1].content ? current.slice(0, -1) : current);
       setError(err.message || 'مش قادر أوصل للخدمة دلوقتي.');
     } finally { setBusy(false); }
   }
