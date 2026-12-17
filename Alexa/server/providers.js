@@ -15,7 +15,11 @@ function normalizeMessages(messages, maxContentLength = 6000) {
     if (!item || !['user', 'assistant'].includes(item.role) || typeof item.content !== 'string' || !item.content.trim() || item.content.length > maxContentLength) throw Object.assign(new Error('صيغة الرسالة غير صحيحة.'), { statusCode: 400 });
     return { role: item.role, content: item.content.trim() };
   });
-  if (clean.at(-1).role !== 'user') throw Object.assign(new Error('آخر رسالة لازم تكون من المستخدم.'), { statusCode: 400 });
+  // Gemini GenerateContent requires the conversation to begin with a user turn.
+  // The app's welcome greeting is an assistant-only first turn; omit leading
+  // assistant turns (and any old assistant-only prefix after history slicing).
+  while (clean.length && clean[0].role === 'assistant') clean.shift();
+  if (!clean.length || clean.at(-1).role !== 'user') throw Object.assign(new Error('آخر رسالة لازم تكون من المستخدم.'), { statusCode: 400 });
   return clean;
 }
 
