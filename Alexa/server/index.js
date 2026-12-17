@@ -1,4 +1,5 @@
 import express from 'express';
+import { GoogleGenAI } from '@google/genai';
 import { getCorsHeaders } from './cors.js';
 import { timingSafeEqual } from 'node:crypto';
 import { resolve } from 'node:path';
@@ -68,6 +69,44 @@ function requireOwner(req, res, next) {
 
 app.get('/api/health', (_req, res) => res.json({ status: 'ok', service: 'alexa-assistant', mode: 'provider-chat-search-and-approval-gated-tools' }));
 app.get('/api/providers', (_req, res) => res.json({ providers: getProviderStatus(), searchConfigured: isSearchConfigured() }));
+
+
+app.post('/api/live-token', async (_req, res) => {
+  try {
+    if (!process.env.GEMINI_API_KEY) return res.status(503).json({ error: 'مفتاح Gemini غير مضبوط على الخادم.' });
+    const model = process.env.GEMINI_LIVE_MODEL || 'gemini-3.1-flash-live-preview';
+    const client = new GoogleGenAI({
+      apiKey: process.env.GEMINI_API_KEY,
+      httpOptions: { apiVersion: 'v1alpha' }
+    });
+    const now = Date.now();
+    const token = await client.authTokens.create({
+      config: {
+        uses: 1,
+        expireTime: new Date(now + 30 * 60 * 1000).toISOString(),
+        newSessionExpireTime: new Date(now + 60 * 1000).toISOString(),
+        liveConnectConstraints: {
+          model,
+          config: {
+            responseModalities: ['AUDIO'],
+            inputAudioTranscription: {},
+            outputAudioTranscription: {},
+            systemInstruction: {
+              parts: [{ text: 'أنت ألكسا، مساعد صوتي تتحدث باللهجة المصرية الطبيعية. رد باختصار ووضوح وبأسلوب حواري. استمع جيدًا، ولا تدّع تنفيذ أي إجراء لم تنفذه فعليًا.' }]
+            }
+          }
+        },
+        httpOptions: { apiVersion: 'v1alpha' }
+      }
+    });
+    if (!token?.name) return res.status(502).json({ error: 'تعذر إنشاء جلسة صوتية آمنة من Gemini.' });
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ token: token.name, model });
+  } catch (error) {
+    console.error('[Alexa] Live token creation failed', { status: error.status || error.statusCode || null, name: error.name || 'Error' });
+    res.status(502).json({ error: 'تعذر تشغيل Gemini Live حاليًا. راجع دعم المفتاح والنموذج أو حاول مرة أخرى.' });
+  }
+});
 
 app.post('/api/search', async (req, res) => {
   try {
