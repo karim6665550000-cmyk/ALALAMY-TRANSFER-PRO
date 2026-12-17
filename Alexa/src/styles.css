@@ -48,3 +48,10 @@
 .patchReview details{border:1px solid #344263;border-radius:8px;padding:8px}
 .patchReview summary{font-size:10px;color:#aebaff;cursor:pointer;overflow-wrap:anywhere}
 .patchReview pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto;background:#080e1b;padding:9px;border-radius:7px;color:#d8e4ff;font-size:10px;direction:ltr;text-align:left}
+
+.liveVoice{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 10px}
+.liveToggle{border:1px solid #385b76;background:#142d3b;color:#81e7e4;width:42px;height:42px;border-radius:13px;display:grid;place-items:center;flex:none;cursor:pointer}
+.liveToggle.liveActive{background:#6b2e53;border-color:#b95d87;color:#fff;animation:pulse 1.2s infinite}
+.liveToggle:disabled{opacity:.55;cursor:wait}
+.liveVoiceLabel{font-size:11px;color:#9eadd0}
+.liveVoiceError{flex-basis:100%;font-size:11px;color:#ffb9c5;background:#3b2028;padding:8px 10px;border-radius:9px}
