@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 import { createStore } from './store.js';
 import { createImprovementEngine } from './self-improvement.js';
 import { createRateLimiter } from './rate-limit.js';
-import { createAiImprovementProposal } from './ai-planner.js';
+import { createAiImprovementProposal, createAiOperationalProposal } from './ai-planner.js';
 import { chatWithAssistant, getProviderStatus, streamChatWithAssistant } from './providers.js';
 import { isSearchConfigured, searchWeb } from './search.js';
 import { prepareAction } from './actions.js';
@@ -207,6 +207,24 @@ app.post('/api/improvement/plan-ai', requireOwner, async (req, res) => {
   } catch (error) {
     const status = error.statusCode || 400;
     res.status(status).json({ error: status >= 500 ? 'تعذر إنشاء اقتراح التطوير الذكي حاليًا.' : error.message });
+  }
+});
+
+app.post('/api/improvement/plan-from-telemetry', requireOwner, async (_req, res) => {
+  try {
+    const snapshot = telemetry.snapshot();
+    const proposal = await createAiOperationalProposal({
+      telemetry: snapshot,
+      generate: async prompt => {
+        const result = await chatWithAssistant({ messages: [{ role: 'user', content: prompt }], provider: 'gemini', maxTokens: 1800 });
+        return result.reply;
+      },
+      createProposal: input => engine.createProposal(input)
+    });
+    res.status(201).json({ proposal, planner: 'gemini-operational', note: 'Proposal only. Review and approve it before any implementation; no code was changed or executed.' });
+  } catch (error) {
+    const status = error.statusCode || 400;
+    res.status(status).json({ error: status >= 500 ? 'تعذر تحليل مؤشرات الأداء حاليًا.' : error.message });
   }
 });
 
