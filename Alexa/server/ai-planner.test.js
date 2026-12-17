@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createAiImprovementProposal } from './ai-planner.js';
+import { createAiImprovementProposal, createAiOperationalProposal } from './ai-planner.js';
 
 function setup() {
   const proposals = [];
@@ -49,7 +49,7 @@ test('AI planner rejects mixed categories and oversized selections', async () =>
 
 test('operational planner turns aggregate metrics into a pending review proposal', async () => {
   const { proposals, createProposal } = setup();
-  const proposal = await (await import('./ai-planner.js')).createAiOperationalProposal({
+  const proposal = await createAiOperationalProposal({
     telemetry: {
       totals: { requests: 20, errors: 4 },
       routes: [{ route: 'POST /api/chat/stream', requests: 10, errors: 3, averageDurationMs: 1200, maxDurationMs: 2400 }]
