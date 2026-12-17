@@ -103,7 +103,7 @@ app.post('/api/live-token', async (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.json({ token: token.name, model });
   } catch (error) {
-    console.error('[Alexa] Live token creation failed', { status: error.status || error.statusCode || null, name: error.name || 'Error' });
+    console.error('[Alexa] Live token creation failed', { status: error.status || error.statusCode || null, name: error.name || 'Error', message: String(error.message || '').slice(0, 180) });
     res.status(502).json({ error: 'تعذر تشغيل Gemini Live حاليًا. راجع دعم المفتاح والنموذج أو حاول مرة أخرى.' });
   }
 });
