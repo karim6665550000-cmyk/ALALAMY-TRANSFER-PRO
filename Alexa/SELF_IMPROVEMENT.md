@@ -28,6 +28,7 @@ Alexa should improve continuously while keeping changes observable, reversible, 
 
 ## Operational telemetry
 - The owner-only `GET /api/improvement/telemetry` endpoint exposes aggregate request counts, error counts, and response-time summaries by coarse API route bucket.
+- The owner-only `POST /api/improvement/plan-from-telemetry` endpoint sends only those validated aggregate metrics to Gemini and creates a pending proposal. It does not include conversation content or personal identifiers; the proposal must be reviewed and approved separately.
 - Telemetry intentionally excludes request bodies, conversation text, query strings, IP addresses, user agents, and credentials. It is held in memory and resets when the server restarts; it is diagnostic, not a durable audit log.
 - The owner dashboard displays these metrics alongside the automatic improvement cycle status. The automatic cycle remains disabled unless explicitly enabled in server configuration and can only create pending proposals.
 
