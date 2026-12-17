@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Mic, MicOff, Send, Sparkles, Volume2, Settings2, Bot, Globe2, ShieldCheck, LoaderCircle } from 'lucide-react';
+import LiveVoice from './LiveVoice.jsx';
 
 const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
@@ -205,6 +206,7 @@ export default function App() {
       <div className="messages">{messages.map((m,i)=><div className={'message '+m.role} key={i}><div className="avatar">{m.role==='assistant'?<Sparkles size={16}/>:'أنت'}</div><div className="messageBody"><div className="bubble">{m.content}</div>{m.provider && <div className="providerMeta">النموذج: {m.provider}{m.fallbackUsed ? ' · تم التحويل تلقائيًا بعد تعطل مزود سابق' : ''}</div>}{m.sources?.length>0 && <div className="sourceList"><b>مصادر البحث</b>{m.sources.map((source,index)=><a key={index} href={source.url} target="_blank" rel="noreferrer">{source.title}</a>)}</div>}</div></div>)}{busy && <div className="message assistant"><div className="avatar"><Sparkles size={16}/></div><div className="bubble"><LoaderCircle className="spin" size={17}/> {searchMode?'بدور على الإنترنت وبجهز الرد...':'بجهز الرد...'}</div></div>}</div>
       {pendingAction && <div className="actionApproval"><div><b>تأكيد تنفيذ الأمر</b><p>{pendingAction.message}</p><small>{pendingAction.host}</small></div><div className="actionButtons"><button onClick={() => { window.open(pendingAction.url, '_blank', 'noopener,noreferrer'); setPendingAction(null); }}>موافق، افتح الرابط</button><button className="cancelAction" onClick={() => setPendingAction(null)}>إلغاء</button></div></div>}
       {error && <div className="errorMsg">{error}</div>}
+      <LiveVoice apiFetch={apiFetch} onTranscript={(role, content) => setMessages(current => [...current, { role, content, provider: role === 'assistant' ? 'Gemini Live' : undefined }])} />
       <div className="composer"><button className={'mic '+(listening?'recording':'')} onClick={toggleMic} aria-label="تشغيل الميكروفون">{listening?<MicOff/>:<Mic/>}</button><input value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>e.key==='Enter'&&send()} placeholder="اكتب سؤالك أو اتكلم..." /><button className={'searchToggle '+(searchMode?'active':'')} onClick={()=>setSearchMode(v=>!v)} title="بحث على الإنترنت" aria-label="بحث على الإنترنت"><Globe2 size={18}/></button><button className="send" onClick={send} disabled={busy} aria-label="إرسال"><Send size={19}/></button></div>
       <div className="hint">{searchMode ? (searchConfigured ? 'البحث المباشر مفعّل' : 'البحث يحتاج مفتاح Tavily على الخادم') : 'الميكروفون يحتاج إذن، وتشغيله بالخلفية يعتمد على المنصة'}</div>
     </section>
