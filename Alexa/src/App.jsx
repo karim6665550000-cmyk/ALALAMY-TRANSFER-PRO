@@ -227,6 +227,17 @@ export default function App() {
     finally { setOwnerBusy(false); }
   }
 
+  async function createTelemetryProposal() {
+    setOwnerBusy(true); setOwnerError('');
+    try {
+      await ownerRequest('/api/improvement/plan-from-telemetry', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({})
+      });
+      await refreshImprovementState();
+    } catch (err) { setOwnerError(err.message); }
+    finally { setOwnerBusy(false); }
+  }
+
   async function dispatchReviewedPatch(id) {
     if (!window.confirm('هل توافق على إرسال التعديل الذي راجعته إلى بيئة الاختبار المعزولة؟ لن يتم دمجه أو نشره.')) return;
     await runOwnerStep('/api/improvement/implementation-requests/' + id + '/dispatch', { confirm: true });
@@ -263,6 +274,7 @@ export default function App() {
       <p className="ownerIntro">تجمع ألكسا الملاحظات، وتقترح تحسينات، وتولّد تعديلات برمجية قابلة للمراجعة. لا يتم إرسال أي تعديل للعامل المعزول إلا بتأكيد منفصل.</p>
       <label className="ownerTokenLabel">رمز المالك API<input type="password" value={ownerToken} onChange={e=>setOwnerToken(e.target.value)} placeholder="ALEXA_OWNER_TOKEN" autoComplete="off"/><small>يُستخدم في الذاكرة أثناء الجلسة فقط ولا يُحفظ في التخزين المحلي.</small></label>
       <div className="ownerActions"><button onClick={refreshImprovementState} disabled={ownerBusy || !ownerToken.trim()}>{ownerBusy?'جاري التحميل...':'تحميل لوحة التطوير'}</button></div>
+      <div className="ownerActions"><button onClick={createTelemetryProposal} disabled={ownerBusy || !ownerToken.trim() || !operationalTelemetry?.totals?.requests}>{ownerBusy?'جاري التحليل...':'حلّل الأداء واقترح تحسينات'}</button></div>
       {operationalTelemetry && <div className="ownerList">
         <b>مراقبة الأداء والتطوير التلقائي</b>
         <p>الطلبات المسجلة: {operationalTelemetry.totals.requests} · الأخطاء: {operationalTelemetry.totals.errors}</p>
