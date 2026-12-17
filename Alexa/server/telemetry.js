@@ -1,11 +1,12 @@
 const MAX_ROUTE_BUCKETS = 32;
 
 function routeBucket(path) {
-  if (path === '/api/chat' || path === '/api/chat/stream') return path;
-  if (path === '/api/live-token') return path;
-  if (path === '/api/search') return path;
-  if (path.startsWith('/api/improvement/')) return '/api/improvement/*';
-  if (path.startsWith('/api/actions/')) return '/api/actions/*';
+  const pathname = path.split('?')[0];
+  if (pathname === '/api/chat' || pathname === '/api/chat/stream') return pathname;
+  if (pathname === '/api/live-token') return path;
+  if (pathname === '/api/search') return path;
+  if (pathname.startsWith('/api/improvement/')) return '/api/improvement/*';
+  if (pathname.startsWith('/api/actions/')) return '/api/actions/*';
   return '/api/other';
 }
 
