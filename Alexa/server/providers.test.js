@@ -35,7 +35,7 @@ test('uses Gemini and reports no fallback provider', async () => {
   };
   try {
     const result = await chatWithAssistant({ provider: 'auto', messages: [{ role: 'user', content: 'أهلاً' }] });
-    assert.match(requestUrl, /generativelanguage\\.googleapis\\.com/);
+    assert.match(requestUrl, /generativelanguage\.googleapis\.com/);
     assert.equal(requestBody.contents[0].parts[0].text, 'أهلاً');
     assert.equal(result.reply, 'أهلاً، أنا ألكسا.');
     assert.equal(result.provider, 'gemini');
