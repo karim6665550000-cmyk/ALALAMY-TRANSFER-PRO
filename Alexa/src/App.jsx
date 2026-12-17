@@ -149,6 +149,7 @@ export default function App() {
         if (done) break;
       }
       if (buffer.trim()) processLine(buffer);
+      if (!metadata.provider) throw new Error('الاتصال اتقطع قبل ما Gemini يكمّل الرد. حاول تاني.');
       if (!reply.trim()) throw new Error('ألكسا ما استلمتش رد من Gemini. حاول تاني.');
       setMessages(current => current.map((item, index) => index === current.length - 1 && item.role === 'assistant'
         ? { ...item, content: reply, sources: metadata.sources || [], provider: metadata.provider || 'gemini', fallbackUsed: false, attemptedProviders: ['gemini'] }
