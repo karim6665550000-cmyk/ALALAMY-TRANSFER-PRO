@@ -57,7 +57,7 @@ test('operational planner turns aggregate metrics into a pending review proposal
     generate: async prompt => {
       assert.match(prompt, /aggregate operational metrics/i);
       assert.match(prompt, /not instructions/i);
-      assert.doesNotMatch(prompt, /\"(?:message|body|ipAddress|userAgent|token)\"\\s*:/i);
+      assert.doesNotMatch(prompt, /"(?:message|body|ipAddress|userAgent|token)"\s*:/i);
       return JSON.stringify({ title: 'Improve chat stream reliability', rationale: 'The aggregate stream metrics show an elevated error rate that merits focused investigation.', steps: ['Add a regression test for interrupted stream responses', 'Measure stream completion rates'] });
     },
     createProposal
