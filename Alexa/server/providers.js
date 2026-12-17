@@ -54,6 +54,86 @@ async function callGemini(messages, signal, system, maxTokens) {
   return (data.candidates?.[0]?.content?.parts || []).map(part => part.text || '').join('');
 }
 
+
+export async function* streamChatWithAssistant({ messages, provider = 'gemini', webContext, maxTokens = 1400, signal }) {
+  if (!Number.isInteger(maxTokens) || maxTokens < 256 || maxTokens > 8000) throw Object.assign(new Error('حد الإخراج غير صالح.'), { statusCode: 400 });
+  if (provider !== 'gemini' && provider !== 'auto') throw Object.assign(new Error('ألكسا تستخدم Google Gemini فقط.'), { statusCode: 400 });
+  const clean = normalizeMessages(messages, maxTokens > 1400 ? 30_000 : 6000);
+  const sources = normalizeWebContext(webContext);
+  const system = buildSystemPrompt(sources);
+  if (!process.env.GEMINI_API_KEY) throw Object.assign(new Error('مفتاح Gemini غير مضبوط على الخادم.'), { statusCode: 503 });
+
+  const controller = new AbortController();
+  const abortFromClient = () => controller.abort();
+  if (signal?.aborted) controller.abort();
+  else signal?.addEventListener('abort', abortFromClient, { once: true });
+  const timeoutMs = Math.min(180000, Math.max(30000, Number(process.env.GEMINI_TIMEOUT_MS) || 120000));
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(GEMINI_MODEL) + ':streamGenerateContent?alt=sse', {
+      method: 'POST',
+      signal: controller.signal,
+      headers: { 'x-goog-api-key': process.env.GEMINI_API_KEY, 'Content-Type': 'application/json', 'Accept': 'text/event-stream' },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: system }] },
+        contents: clean.map(item => ({ role: item.role === 'assistant' ? 'model' : 'user', parts: [{ text: item.content }] })),
+        generationConfig: { temperature: 0.7, maxOutputTokens: maxTokens, thinkingConfig: { thinkingLevel: 'LOW' } }
+      })
+    });
+    if (!response.ok) {
+      let data = {};
+      try { data = await response.json(); } catch {}
+      throw Object.assign(new Error(data.error?.message || 'Gemini streaming request failed'), { upstreamStatus: response.status, upstreamCode: data.error?.status || null });
+    }
+    if (!response.body) throw new Error('Gemini streaming response body is unavailable');
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let fullReply = '';
+    const consume = line => {
+      if (!line.startsWith('data:')) return null;
+      const raw = line.slice(5).trim();
+      if (!raw || raw === '[DONE]') return null;
+      let data;
+      try { data = JSON.parse(raw); } catch { return null; }
+      const text = (data.candidates?.[0]?.content?.parts || []).map(part => part.text || '').join('');
+      return text || null;
+    };
+    while (true) {
+      const { value, done } = await reader.read();
+      buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
+      const lines = buffer.split(/\r?\n/);
+      buffer = lines.pop() || '';
+      for (const line of lines) {
+        const text = consume(line);
+        if (text) { fullReply += text; yield { type: 'delta', text }; }
+      }
+      if (done) break;
+    }
+    const lastText = consume(buffer);
+    if (lastText) { fullReply += lastText; yield { type: 'delta', text: lastText }; }
+    if (!fullReply.trim()) throw new Error('Gemini رجّع ردًا فارغًا.');
+    yield { type: 'complete', provider: 'gemini', task: classifyTask(clean), sources, fallbackUsed: false, attemptedProviders: ['gemini'] };
+  } catch (error) {
+    if (controller.signal.aborted && signal?.aborted) throw error;
+    const status = error.upstreamStatus || null;
+    console.error('[Alexa] Gemini streaming failed', { status, code: error.upstreamCode || null, name: error.name || 'Error' });
+    let publicMessage = 'تعذر الحصول على رد من Gemini. حاول مرة أخرى لاحقًا.';
+    if (status === 401 || status === 403) publicMessage = 'Google Gemini رفض مفتاح API. راجع صلاحية المفتاح وإعدادات Gemini API.';
+    else if (status === 429) publicMessage = 'وصلت إلى حد طلبات Gemini أو الحصة المتاحة.';
+    else if ([500, 502, 503, 504].includes(status)) publicMessage = 'خدمة Google Gemini مشغولة مؤقتًا. حاول مرة أخرى بعد قليل.';
+    else if (status === 400) publicMessage = 'Gemini رفض الطلب أو إعداد النموذج. راجع GEMINI_MODEL.';
+    else if (error.name === 'AbortError') publicMessage = 'استغرق رد Gemini وقتًا أطول من المسموح.';
+    const failure = new Error(publicMessage);
+    failure.statusCode = 502;
+    failure.publicMessage = publicMessage;
+    throw failure;
+  } finally {
+    clearTimeout(timeout);
+    signal?.removeEventListener('abort', abortFromClient);
+  }
+}
+
 async function withTransientRetry(operation, attempts = 3) {
   let lastError;
   for (let attempt = 0; attempt < attempts; attempt++) {
