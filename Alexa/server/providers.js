@@ -41,7 +41,7 @@ async function callGemini(messages, signal, system, maxTokens) {
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: system }] },
       contents: messages.map(item => ({ role: item.role === 'assistant' ? 'model' : 'user', parts: [{ text: item.content }] })),
-      generationConfig: { temperature: 0.7, maxOutputTokens: maxTokens }
+      generationConfig: { temperature: 0.7, maxOutputTokens: maxTokens, thinkingConfig: { thinkingLevel: 'LOW' } }
     })
   });
   let data;
@@ -57,7 +57,7 @@ async function withTransientRetry(operation, attempts = 3) {
       return await operation();
     } catch (error) {
       lastError = error;
-      const transient = [429, 500, 502, 503, 504].includes(error.upstreamStatus) || error.name === 'AbortError';
+      const transient = [429, 500, 502, 503, 504].includes(error.upstreamStatus);
       if (!transient || attempt === attempts - 1) throw error;
       await new Promise(resolve => setTimeout(resolve, 700 * (attempt + 1)));
     }
@@ -78,7 +78,8 @@ export async function chatWithAssistant({ messages, provider = 'gemini', webCont
   if (!process.env.GEMINI_API_KEY) throw Object.assign(new Error('مفتاح Gemini غير مضبوط على الخادم. أضف GEMINI_API_KEY في Railway.'), { statusCode: 503 });
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 45000);
+  const timeoutMs = Math.min(180000, Math.max(30000, Number(process.env.GEMINI_TIMEOUT_MS) || 120000));
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const reply = await withTransientRetry(() => callGemini(clean, controller.signal, system, maxTokens));
     if (typeof reply !== 'string' || !reply.trim()) throw new Error('Gemini رجّع ردًا فارغًا.');
