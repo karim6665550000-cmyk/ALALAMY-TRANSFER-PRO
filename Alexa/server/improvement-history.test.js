@@ -41,7 +41,8 @@ test('bounds records and enforces the explicit lifecycle state machine', async (
     assert.equal(records.length, 2);
     const id = records[1].id;
     await assert.rejects(history.updateStatus(id, 'merged'), /Invalid lifecycle transition/);
-    await history.updateStatus(id, 'approved_for_sandbox', 'Owner approved sandbox run');
+    await history.updateStatus(id, 'approved_for_review', 'Owner approved proposal review');
+    await history.updateStatus(id, 'approved_for_sandbox', 'Owner separately approved sandbox dispatch');
     await history.updateStatus(id, 'testing');
     await history.updateStatus(id, 'passed', 'All mandatory tests passed');
     await history.updateStatus(id, 'awaiting_merge_approval');
@@ -79,6 +80,25 @@ test('rejects malformed persisted schema rather than silently overwriting it', a
     await assert.rejects(history.list(), /schema is invalid/);
     const raw = JSON.parse(await readFile(filePath, 'utf8'));
     assert.equal(raw.schemaVersion, 99);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('links durable history to the corresponding engine proposal', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'alexa-history-'));
+  try {
+    const history = createImprovementHistory({ filePath: join(dir, 'history.json') });
+    const created = await history.createProposal({
+      title: 'Link proposal history',
+      rationale: 'Keep the owner decision connected to its proposal record.',
+      steps: ['Persist the reference identifier']
+    });
+    await history.linkReference(created.record.id, 'proposal-123');
+    const found = await history.findByReference('proposal-123');
+    assert.equal(found.id, created.record.id);
+    assert.equal(found.referenceId, 'proposal-123');
+    await assert.rejects(history.linkReference(created.record.id, ''));
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
