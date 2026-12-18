@@ -6,7 +6,8 @@ const SCHEMA_VERSION = 1;
 const DEFAULT_MAX_RECORDS = 500;
 const DEFAULT_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
 const TRANSITIONS = {
-  pending_approval: new Set(['approved_for_sandbox', 'rejected']),
+  pending_approval: new Set(['approved_for_review', 'rejected']),
+  approved_for_review: new Set(['approved_for_sandbox', 'rejected']),
   approved_for_sandbox: new Set(['testing', 'rejected']),
   testing: new Set(['passed', 'failed']),
   passed: new Set(['awaiting_merge_approval', 'rejected']),
@@ -129,6 +130,21 @@ export function createImprovementHistory({
         await save(document);
         return { created: true, record };
       });
+    },
+    linkReference(id, referenceId) {
+      return serialize(async () => {
+        if (typeof referenceId !== 'string' || !referenceId || referenceId.length > 80) throw new Error('Invalid proposal reference');
+        const document = await load();
+        const record = document.records.find(item => item.id === id);
+        if (!record) throw new Error('Improvement record not found');
+        if (document.records.some(item => item.referenceId === referenceId && item.id !== id)) throw new Error('Proposal reference already linked');
+        record.referenceId = referenceId;
+        await save(document);
+        return record;
+      });
+    },
+    findByReference(referenceId) {
+      return serialize(async () => (await load()).records.find(item => item.referenceId === referenceId) || null);
     },
     updateStatus(id, status, note = '') {
       return serialize(async () => {
