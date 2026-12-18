@@ -1,14 +1,27 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, writeFile, unlink } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
 const SCHEMA_VERSION = 1;
 const DEFAULT_MAX_RECORDS = 500;
 const DEFAULT_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
+const TRANSITIONS = {
+  pending_approval: new Set(['approved_for_sandbox', 'rejected']),
+  approved_for_sandbox: new Set(['testing', 'rejected']),
+  testing: new Set(['passed', 'failed']),
+  passed: new Set(['awaiting_merge_approval', 'rejected']),
+  failed: new Set(['rejected']),
+  awaiting_merge_approval: new Set(['merged', 'rejected']),
+  merged: new Set(['awaiting_deploy_approval']),
+  awaiting_deploy_approval: new Set(['deployed', 'rejected']),
+  deployed: new Set(['rolled_back']),
+  rejected: new Set(),
+  rolled_back: new Set()
+};
 
 function cleanText(value, max) {
   if (typeof value !== 'string') return '';
-  return value.replace(/[\\u0000-\\u001f\\u007f]/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, max);
+  return value.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 }
 
 function normalizeProposal(input) {
@@ -31,14 +44,19 @@ function fingerprint(proposal) {
 
 function validDocument(value) {
   return value && value.schemaVersion === SCHEMA_VERSION && Array.isArray(value.records) &&
+    value.records.length <= DEFAULT_MAX_RECORDS &&
     value.records.every(record => record && typeof record.id === 'string' &&
       typeof record.fingerprint === 'string' && typeof record.createdAt === 'string' &&
-      typeof record.status === 'string' && record.proposal && typeof record.proposal.title === 'string');
+      Number.isFinite(Date.parse(record.createdAt)) &&
+      typeof record.updatedAt === 'string' && Number.isFinite(Date.parse(record.updatedAt)) &&
+      typeof record.status === 'string' && record.proposal &&
+      typeof record.proposal.title === 'string' && Array.isArray(record.events));
 }
 
 /**
- * Durable, bounded proposal history. Keep this store separate from request telemetry:
- * only normalized proposal metadata and lifecycle events are persisted here.
+ * Durable bounded proposal history. Store only normalized proposal metadata,
+ * explicit owner decisions, and lifecycle events; never pass request payloads here.
+ * Use a persistent mounted volume for restart durability.
  */
 export function createImprovementHistory({
   filePath,
@@ -47,7 +65,7 @@ export function createImprovementHistory({
   now = () => new Date()
 } = {}) {
   if (typeof filePath !== 'string' || !filePath) throw new Error('A persistent filePath is required');
-  if (!Number.isInteger(maxRecords) || maxRecords < 1 || maxRecords > 10000) throw new Error('maxRecords is invalid');
+  if (!Number.isInteger(maxRecords) || maxRecords < 1 || maxRecords > DEFAULT_MAX_RECORDS) throw new Error('maxRecords is invalid');
   if (!Number.isFinite(cooldownMs) || cooldownMs < 0) throw new Error('cooldownMs is invalid');
 
   let queue = Promise.resolve();
@@ -75,7 +93,7 @@ export function createImprovementHistory({
       await writeFile(tempPath, JSON.stringify(document, null, 2), { encoding: 'utf8', mode: 0o600, flag: 'wx' });
       await rename(tempPath, filePath);
     } catch (error) {
-      try { await import('node:fs/promises').then(fs => fs.unlink(tempPath)); } catch {}
+      try { await unlink(tempPath); } catch {}
       throw error;
     }
   }
@@ -89,20 +107,22 @@ export function createImprovementHistory({
         const timestamp = now();
         const currentMs = timestamp instanceof Date ? timestamp.getTime() : new Date(timestamp).getTime();
         if (!Number.isFinite(currentMs)) throw new Error('Clock returned an invalid date');
-        const duplicate = document.records.find(record =>
-          record.fingerprint === hash &&
-          currentMs - new Date(record.createdAt).getTime() <= cooldownMs
-        );
+        const duplicate = document.records.find(record => {
+          const createdMs = Date.parse(record.createdAt);
+          return record.fingerprint === hash && Number.isFinite(createdMs) &&
+            currentMs >= createdMs && currentMs - createdMs <= cooldownMs;
+        });
         if (duplicate) return { created: false, duplicateOf: duplicate.id, record: duplicate };
 
+        const at = new Date(currentMs).toISOString();
         const record = {
           id: randomUUID(),
           fingerprint: hash,
           proposal,
           status: 'pending_approval',
-          createdAt: new Date(currentMs).toISOString(),
-          updatedAt: new Date(currentMs).toISOString(),
-          events: [{ type: 'created', at: new Date(currentMs).toISOString() }]
+          createdAt: at,
+          updatedAt: at,
+          events: [{ type: 'created', at }]
         };
         document.records.push(record);
         document.records = document.records.slice(-maxRecords);
@@ -112,13 +132,17 @@ export function createImprovementHistory({
     },
     updateStatus(id, status, note = '') {
       return serialize(async () => {
-        const allowed = new Set(['pending_approval', 'approved_for_sandbox', 'testing', 'passed', 'failed', 'rejected', 'awaiting_merge_approval', 'merged', 'awaiting_deploy_approval', 'deployed', 'rolled_back']);
-        if (!allowed.has(status)) throw new Error('Invalid improvement status');
+        if (!Object.hasOwn(TRANSITIONS, status)) throw new Error('Invalid improvement status');
         const document = await load();
         const record = document.records.find(item => item.id === id);
         if (!record) throw new Error('Improvement record not found');
+        if (!TRANSITIONS[record.status]?.has(status)) {
+          throw new Error('Invalid lifecycle transition: ' + record.status + ' -> ' + status);
+        }
         const timestamp = now();
-        const at = (timestamp instanceof Date ? timestamp : new Date(timestamp)).toISOString();
+        const date = timestamp instanceof Date ? timestamp : new Date(timestamp);
+        if (!Number.isFinite(date.getTime())) throw new Error('Clock returned an invalid date');
+        const at = date.toISOString();
         record.status = status;
         record.updatedAt = at;
         record.events.push({ type: 'status_changed', status, note: cleanText(note, 300), at });
