@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 import { createStore } from './store.js';
 import { createImprovementEngine } from './self-improvement.js';
 import { createRateLimiter } from './rate-limit.js';
-import { createAiImprovementProposal } from './ai-planner.js';
+import { createAiImprovementProposal, createAiOperationalProposal } from './ai-planner.js';
 import { chatWithAssistant, getProviderStatus, streamChatWithAssistant } from './providers.js';
 import { isSearchConfigured, searchWeb } from './search.js';
 import { prepareAction } from './actions.js';
@@ -14,8 +14,11 @@ import { validatePatchOperations } from './patch-guard.js';
 import { dispatchApprovedPatch } from './github-worker.js';
 import { generatePatchFromProposal } from './ai-patch-generator.js';
 import { createAutomaticImprovementScheduler } from './automatic-improvement.js';
+import { createOperationalTelemetry, createTelemetryMiddleware } from './telemetry.js';
+import { createImprovementHistory } from './improvement-history.js';
 
 const app = express();
+const telemetry = createOperationalTelemetry();
 app.use((req, res, next) => {
   const origin = req.get('origin');
   const corsHeaders = getCorsHeaders(origin, process.env.ALEXA_ALLOWED_ORIGINS);
@@ -32,9 +35,31 @@ app.use((req, res, next) => {
   res.setHeader('Referrer-Policy', 'no-referrer');
   next();
 });
+app.use(createTelemetryMiddleware(telemetry));
 
-const store = await createStore(resolve(process.env.ALEXA_DATA_DIR || './data', 'improvements.json'));
+const dataDirectory = resolve(process.env.ALEXA_DATA_DIR || './data');
+const store = await createStore(resolve(dataDirectory, 'improvements.json'));
 const engine = createImprovementEngine({ store });
+const improvementHistory = createImprovementHistory({
+  filePath: resolve(dataDirectory, 'improvement-history.json')
+});
+
+async function createProposalWithHistory(input) {
+  const historyResult = await improvementHistory.createProposal(input);
+  if (!historyResult.created) {
+    const error = new Error('An equivalent improvement proposal already exists within the cooldown period');
+    error.statusCode = 409;
+    throw error;
+  }
+  try {
+    const proposal = engine.createProposal(input);
+    await improvementHistory.linkReference(historyResult.record.id, proposal.id);
+    return proposal;
+  } catch (error) {
+    await improvementHistory.updateStatus(historyResult.record.id, 'rejected', 'Proposal creation failed; history record retained for audit');
+    throw error;
+  }
+}
 const ownerToken = process.env.ALEXA_OWNER_TOKEN;
 const feedbackRateLimit = createRateLimiter({ windowMs: 60_000, max: 10 });
 const configuredReviewHours = Number(process.env.ALEXA_AUTO_IMPROVEMENT_INTERVAL_HOURS || 24);
@@ -69,6 +94,7 @@ function requireOwner(req, res, next) {
 
 app.get('/api/health', (_req, res) => res.json({ status: 'ok', service: 'alexa-assistant', mode: 'provider-chat-search-and-approval-gated-tools' }));
 app.get('/api/providers', (_req, res) => res.json({ providers: getProviderStatus(), searchConfigured: isSearchConfigured() }));
+app.get('/api/improvement/telemetry', requireOwner, (_req, res) => res.json({ telemetry: telemetry.snapshot() }));
 
 
 app.post('/api/live-token', async (_req, res) => {
@@ -166,6 +192,10 @@ app.post('/api/improvement/feedback', feedbackRateLimit, (req, res) => {
 
 app.get('/api/improvement/feedback', requireOwner, (_req, res) => res.json({ feedback: engine.listFeedback() }));
 app.get('/api/improvement/proposals', requireOwner, (_req, res) => res.json({ proposals: engine.listProposals() }));
+app.get('/api/improvement/history', requireOwner, async (_req, res) => {
+  try { res.json({ history: await improvementHistory.list() }); }
+  catch { res.status(500).json({ error: 'تعذر تحميل سجل التطوير.' }); }
+});
 app.get('/api/improvement/implementation-requests', requireOwner, (_req, res) => res.json({ requests: engine.listImplementationRequests() }));
 app.get('/api/improvement/automatic-cycle', requireOwner, (_req, res) => res.json({
   cycle: automaticImprovement.getStatus(),
@@ -197,7 +227,7 @@ app.post('/api/improvement/plan-ai', requireOwner, async (req, res) => {
         const result = await chatWithAssistant({ messages: [{ role: 'user', content: prompt }], provider: 'gemini' });
         return result.reply;
       },
-      createProposal: input => engine.createProposal(input)
+      createProposal: createProposalWithHistory
     });
     res.status(201).json({ proposal, planner: 'ai', note: 'Proposal only. Owner review is required; no code was changed or executed.' });
   } catch (error) {
@@ -206,16 +236,38 @@ app.post('/api/improvement/plan-ai', requireOwner, async (req, res) => {
   }
 });
 
-app.post('/api/improvement/proposals/:id/approve', requireOwner, (req, res) => {
+app.post('/api/improvement/plan-from-telemetry', requireOwner, async (_req, res) => {
+  try {
+    const snapshot = telemetry.snapshot();
+    const proposal = await createAiOperationalProposal({
+      telemetry: snapshot,
+      generate: async prompt => {
+        const result = await chatWithAssistant({ messages: [{ role: 'user', content: prompt }], provider: 'gemini', maxTokens: 1800 });
+        return result.reply;
+      },
+      createProposal: input => engine.createProposal(input)
+    });
+    res.status(201).json({ proposal, planner: 'gemini-operational', note: 'Proposal only. Review and approve it before any implementation; no code was changed or executed.' });
+  } catch (error) {
+    const status = error.statusCode || 400;
+    res.status(status).json({ error: status >= 500 ? 'تعذر تحليل مؤشرات الأداء حاليًا.' : error.message });
+  }
+});
+
+app.post('/api/improvement/proposals/:id/approve', requireOwner, async (req, res) => {
   try {
     const proposal = engine.approveProposal(req.params.id, req.body?.confirm === true);
+    const historyRecord = await improvementHistory.findByReference(proposal.id);
+    if (historyRecord && historyRecord.status === 'pending_approval') await improvementHistory.updateStatus(historyRecord.id, 'approved_for_review', 'Owner approved proposal for review');
     res.json({ proposal, nextStep: 'A separate implementation request requires another explicit owner confirmation.' });
   } catch (error) { res.status(400).json({ error: error.message }); }
 });
 
-app.post('/api/improvement/proposals/:id/request-implementation', requireOwner, (req, res) => {
+app.post('/api/improvement/proposals/:id/request-implementation', requireOwner, async (req, res) => {
   try {
     const request = engine.requestImplementation(req.params.id, req.body?.confirm === true);
+    const historyRecord = await improvementHistory.findByReference(request.proposalId);
+    if (historyRecord && historyRecord.status === 'approved_for_review') await improvementHistory.updateStatus(historyRecord.id, 'approved_for_sandbox', 'Owner separately approved implementation dispatch');
     res.status(202).json({ request, nextStep: 'Queued for a future isolated worker. No code has been changed or executed.' });
   } catch (error) { res.status(400).json({ error: error.message }); }
 });
