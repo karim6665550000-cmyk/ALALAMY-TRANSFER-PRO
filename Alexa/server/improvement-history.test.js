@@ -24,7 +24,7 @@ test('persists proposals across instances and deduplicates within cooldown', asy
   }
 });
 
-test('bounds retained records and records lifecycle changes', async () => {
+test('bounds records and enforces the explicit lifecycle state machine', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'alexa-history-'));
   try {
     let tick = 0;
@@ -34,16 +34,37 @@ test('bounds retained records and records lifecycle changes', async () => {
       cooldownMs: 0,
       now: () => new Date(Date.UTC(2026, 11, 18, 0, 0, tick++))
     });
-    const one = await history.createProposal({ title: 'One', rationale: 'First proposal', steps: ['Test one'] });
+    await history.createProposal({ title: 'One', rationale: 'First proposal', steps: ['Test one'] });
     await history.createProposal({ title: 'Two', rationale: 'Second proposal', steps: ['Test two'] });
     await history.createProposal({ title: 'Three', rationale: 'Third proposal', steps: ['Test three'] });
     const records = await history.list();
     assert.equal(records.length, 2);
-    await history.updateStatus(records[1].id, 'approved_for_sandbox', 'Owner approved sandbox run');
-    const updated = (await history.list()).find(item => item.id === records[1].id);
-    assert.equal(updated.status, 'approved_for_sandbox');
+    const id = records[1].id;
+    await assert.rejects(history.updateStatus(id, 'merged'), /Invalid lifecycle transition/);
+    await history.updateStatus(id, 'approved_for_sandbox', 'Owner approved sandbox run');
+    await history.updateStatus(id, 'testing');
+    await history.updateStatus(id, 'passed', 'All mandatory tests passed');
+    await history.updateStatus(id, 'awaiting_merge_approval');
+    const updated = (await history.list()).find(item => item.id === id);
+    assert.equal(updated.status, 'awaiting_merge_approval');
     assert.equal(updated.events.at(-1).type, 'status_changed');
-    assert.ok(one.record.id);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('sanitizes control characters and whitespace from proposal metadata', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'alexa-history-'));
+  try {
+    const history = createImprovementHistory({ filePath: join(dir, 'history.json') });
+    const created = await history.createProposal({
+      title: '  Improve\u0000   voice  ',
+      rationale: 'Keep\u0007 metrics   safe.',
+      steps: ['  Add\u0001 a test  ']
+    });
+    assert.equal(created.record.proposal.title, 'Improve voice');
+    assert.equal(created.record.proposal.rationale, 'Keep metrics safe.');
+    assert.equal(created.record.proposal.steps[0], 'Add a test');
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
