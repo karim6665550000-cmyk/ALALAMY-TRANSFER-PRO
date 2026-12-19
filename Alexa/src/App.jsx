@@ -90,6 +90,13 @@ export default function App() {
     setMessages(history);
     setInput('');
     setError('');
+    const creatorMatch = /(?:مين|من)\s+(?:اللي\s+)?(?:صممك|عملك|طورك)|(?:مين\s+مصممك)|(?:من\s+مصممك)|(?:who\s+(?:designed|created|made)\s+you)/i.test(text);
+    if (creatorMatch) {
+      const reply = 'أنا ألكسا، واللي صممني وطوّرني هو فخرى العالمى.';
+      setMessages(current => [...current, { role: 'assistant', content: reply }]);
+      speak(reply);
+      return;
+    }
     const openMatch = text.match(/(?:افتح|فتح)\s+(?:الرابط\s+)?(https:\/\/\S+)/i);
     if (openMatch) {
       try {
