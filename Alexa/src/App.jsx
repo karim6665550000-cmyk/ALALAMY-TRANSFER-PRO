@@ -23,6 +23,8 @@ export default function App() {
   const [feedbackItems, setFeedbackItems] = useState([]);
   const [proposals, setProposals] = useState([]);
   const [implementationRequests, setImplementationRequests] = useState([]);
+  const [operationalTelemetry, setOperationalTelemetry] = useState(null);
+  const [automaticCycle, setAutomaticCycle] = useState(null);
   const [selectedFeedback, setSelectedFeedback] = useState([]);
   const [feedbackCategory, setFeedbackCategory] = useState('reliability');
   const [feedbackDraft, setFeedbackDraft] = useState('');
@@ -178,14 +180,18 @@ export default function App() {
   async function refreshImprovementState() {
     setOwnerBusy(true); setOwnerError('');
     try {
-      const [feedbackData, proposalData, requestData] = await Promise.all([
+      const [feedbackData, proposalData, requestData, telemetryData, cycleData] = await Promise.all([
         ownerRequest('/api/improvement/feedback'),
         ownerRequest('/api/improvement/proposals'),
-        ownerRequest('/api/improvement/implementation-requests')
+        ownerRequest('/api/improvement/implementation-requests'),
+        ownerRequest('/api/improvement/telemetry'),
+        ownerRequest('/api/improvement/automatic-cycle')
       ]);
       setFeedbackItems(feedbackData.feedback || []);
       setProposals(proposalData.proposals || []);
       setImplementationRequests(requestData.requests || []);
+      setOperationalTelemetry(telemetryData.telemetry || null);
+      setAutomaticCycle(cycleData.cycle || null);
     } catch (err) { setOwnerError(err.message); }
     finally { setOwnerBusy(false); }
   }
@@ -216,6 +222,17 @@ export default function App() {
         body: JSON.stringify({ feedbackIds: selectedFeedback })
       });
       setSelectedFeedback([]);
+      await refreshImprovementState();
+    } catch (err) { setOwnerError(err.message); }
+    finally { setOwnerBusy(false); }
+  }
+
+  async function createTelemetryProposal() {
+    setOwnerBusy(true); setOwnerError('');
+    try {
+      await ownerRequest('/api/improvement/plan-from-telemetry', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({})
+      });
       await refreshImprovementState();
     } catch (err) { setOwnerError(err.message); }
     finally { setOwnerBusy(false); }
@@ -257,6 +274,20 @@ export default function App() {
       <p className="ownerIntro">تجمع ألكسا الملاحظات، وتقترح تحسينات، وتولّد تعديلات برمجية قابلة للمراجعة. لا يتم إرسال أي تعديل للعامل المعزول إلا بتأكيد منفصل.</p>
       <label className="ownerTokenLabel">رمز المالك API<input type="password" value={ownerToken} onChange={e=>setOwnerToken(e.target.value)} placeholder="ALEXA_OWNER_TOKEN" autoComplete="off"/><small>يُستخدم في الذاكرة أثناء الجلسة فقط ولا يُحفظ في التخزين المحلي.</small></label>
       <div className="ownerActions"><button onClick={refreshImprovementState} disabled={ownerBusy || !ownerToken.trim()}>{ownerBusy?'جاري التحميل...':'تحميل لوحة التطوير'}</button></div>
+      <div className="ownerActions"><button onClick={createTelemetryProposal} disabled={ownerBusy || !ownerToken.trim() || !operationalTelemetry?.totals?.requests}>{ownerBusy?'جاري التحليل...':'حلّل الأداء واقترح تحسينات'}</button></div>
+      {operationalTelemetry && <div className="ownerList">
+        <b>مراقبة الأداء والتطوير التلقائي</b>
+        <p>الطلبات المسجلة: {operationalTelemetry.totals.requests} · الأخطاء: {operationalTelemetry.totals.errors}</p>
+        <p>دورة التحليل التلقائي: {automaticCycle?.enabled ? 'مفعّلة' : 'متوقفة'} · آخر حالة: {automaticCycle?.lastStatus || 'لم تبدأ'}</p>
+        <p>آخر تشغيل: {automaticCycle?.lastRunAt ? new Date(automaticCycle.lastRunAt).toLocaleString('ar-EG') : 'لم يتم التشغيل بعد'}</p>
+        {automaticCycle?.lastError && <small role="status">آخر خطأ في التحليل: {automaticCycle.lastError}</small>}
+        <small>التحليل التلقائي ينشئ اقتراحات فقط، ولا يغيّر الكود أو ينشر تحديثات.</small>
+        <small>{operationalTelemetry.privacy}</small>
+        {operationalTelemetry.routes.map(item => <article className="ownerItem" key={item.route}>
+          <b>{item.route}</b>
+          <small>طلبات: {item.requests} · أخطاء: {item.errors} · متوسط الاستجابة: {item.averageDurationMs}ms · أقصى استجابة: {item.maxDurationMs}ms</small>
+        </article>)}
+      </div>}
       <div className="ownerFeedbackForm">
         <b>إضافة ملاحظة لتحسين ألكسا</b>
         <select value={feedbackCategory} onChange={e=>setFeedbackCategory(e.target.value)}>

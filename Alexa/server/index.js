@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 import { createStore } from './store.js';
 import { createImprovementEngine } from './self-improvement.js';
 import { createRateLimiter } from './rate-limit.js';
-import { createAiImprovementProposal } from './ai-planner.js';
+import { createAiImprovementProposal, createAiOperationalProposal } from './ai-planner.js';
 import { chatWithAssistant, getProviderStatus, streamChatWithAssistant } from './providers.js';
 import { isSearchConfigured, searchWeb } from './search.js';
 import { prepareAction } from './actions.js';
@@ -14,8 +14,10 @@ import { validatePatchOperations } from './patch-guard.js';
 import { dispatchApprovedPatch } from './github-worker.js';
 import { generatePatchFromProposal } from './ai-patch-generator.js';
 import { createAutomaticImprovementScheduler } from './automatic-improvement.js';
+import { createOperationalTelemetry, createTelemetryMiddleware } from './telemetry.js';
 
 const app = express();
+const telemetry = createOperationalTelemetry();
 app.use((req, res, next) => {
   const origin = req.get('origin');
   const corsHeaders = getCorsHeaders(origin, process.env.ALEXA_ALLOWED_ORIGINS);
@@ -32,6 +34,7 @@ app.use((req, res, next) => {
   res.setHeader('Referrer-Policy', 'no-referrer');
   next();
 });
+app.use(createTelemetryMiddleware(telemetry));
 
 const store = await createStore(resolve(process.env.ALEXA_DATA_DIR || './data', 'improvements.json'));
 const engine = createImprovementEngine({ store });
@@ -69,6 +72,7 @@ function requireOwner(req, res, next) {
 
 app.get('/api/health', (_req, res) => res.json({ status: 'ok', service: 'alexa-assistant', mode: 'provider-chat-search-and-approval-gated-tools' }));
 app.get('/api/providers', (_req, res) => res.json({ providers: getProviderStatus(), searchConfigured: isSearchConfigured() }));
+app.get('/api/improvement/telemetry', requireOwner, (_req, res) => res.json({ telemetry: telemetry.snapshot() }));
 
 
 app.post('/api/live-token', async (_req, res) => {
@@ -203,6 +207,24 @@ app.post('/api/improvement/plan-ai', requireOwner, async (req, res) => {
   } catch (error) {
     const status = error.statusCode || 400;
     res.status(status).json({ error: status >= 500 ? 'تعذر إنشاء اقتراح التطوير الذكي حاليًا.' : error.message });
+  }
+});
+
+app.post('/api/improvement/plan-from-telemetry', requireOwner, async (_req, res) => {
+  try {
+    const snapshot = telemetry.snapshot();
+    const proposal = await createAiOperationalProposal({
+      telemetry: snapshot,
+      generate: async prompt => {
+        const result = await chatWithAssistant({ messages: [{ role: 'user', content: prompt }], provider: 'gemini', maxTokens: 1800 });
+        return result.reply;
+      },
+      createProposal: input => engine.createProposal(input)
+    });
+    res.status(201).json({ proposal, planner: 'gemini-operational', note: 'Proposal only. Review and approve it before any implementation; no code was changed or executed.' });
+  } catch (error) {
+    const status = error.statusCode || 400;
+    res.status(status).json({ error: status >= 500 ? 'تعذر تحليل مؤشرات الأداء حاليًا.' : error.message });
   }
 });
 
