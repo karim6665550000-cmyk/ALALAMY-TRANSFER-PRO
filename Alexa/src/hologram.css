@@ -26,3 +26,6 @@
 @keyframes holoPulse{0%,100%{box-shadow:0 0 28px #2bb9ff66,0 0 75px #4d6bff33,inset 0 0 15px #d9ffff66}50%{box-shadow:0 0 38px #2bb9ff99,0 0 95px #4d6bff55,inset 0 0 22px #d9ffff99}}
 @media(prefers-reduced-motion:reduce){.orb,.avatar3d,.orbWrap:before,.orbWrap:after{animation:none}}
 @media(max-width:480px){.orbWrap{height:195px}.orbWrap:before{width:195px}.orbWrap:after{width:168px}}
+
+.creatorCredit{display:inline-flex;align-items:center;gap:6px;margin-top:12px;padding:8px 15px;border:1px solid rgba(91,220,255,.35);border-radius:999px;background:rgba(9,34,58,.55);color:#a9dced;font-size:13px;letter-spacing:.2px;box-shadow:0 0 18px rgba(49,201,229,.1)}
+.creatorCredit strong{color:#72eaff;text-shadow:0 0 12px rgba(55,202,255,.4)}
