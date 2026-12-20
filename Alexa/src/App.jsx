@@ -5,6 +5,7 @@ import { AppLauncher } from '@capacitor/app-launcher';
 import { Capacitor } from '@capacitor/core';
 import { buildCallUrl, buildWhatsAppUrl, parsePhoneCommand } from './device-control.js';
 
+const DEFAULT_API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'https://alalamy-transfer-pro-production.up.railway.app';
 const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
 export default function App() {
@@ -17,7 +18,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [providerStatus, setProviderStatus] = useState([]);
   const [searchConfigured, setSearchConfigured] = useState(false);
-  const [apiBaseUrl, setApiBaseUrl] = useState(() => { try { return localStorage.getItem('alexa_api_base_url') || import.meta.env.VITE_API_BASE_URL || window.location.origin; } catch { return import.meta.env.VITE_API_BASE_URL || window.location.origin; } });
+  const [apiBaseUrl, setApiBaseUrl] = useState(() => { try { return import.meta.env.VITE_API_BASE_URL || localStorage.getItem('alexa_api_base_url') || DEFAULT_API_BASE_URL; } catch { return DEFAULT_API_BASE_URL; } });
   const [error, setError] = useState('');
   const [pendingAction, setPendingAction] = useState(null);
   const [pendingDeviceAction, setPendingDeviceAction] = useState(null);
