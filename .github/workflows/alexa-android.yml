@@ -47,6 +47,8 @@ jobs:
         run: npm test
 
       - name: Build web assets
+        env:
+          VITE_API_BASE_URL: https://alalamy-transfer-pro-production.up.railway.app
         run: npm run build
 
       - name: Generate Android project
