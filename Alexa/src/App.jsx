@@ -206,7 +206,8 @@ export default function App() {
     setDeviceBusy(true);
     try {
       if (Capacitor.isNativePlatform()) {
-        await AppLauncher.openUrl({ url: pendingDeviceAction.url });
+        const opened = await AppLauncher.openUrl({ url: pendingDeviceAction.url });
+        if (!opened.completed) throw new Error('النظام لم يفتح التطبيق المطلوب.');
       } else {
         window.open(pendingDeviceAction.url, '_blank', 'noopener,noreferrer');
       }
