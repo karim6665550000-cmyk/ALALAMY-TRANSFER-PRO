@@ -5,7 +5,7 @@ import LiveVoice from './LiveVoice.jsx';
 const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
 export default function App() {
-  const [messages, setMessages] = useState([{ role: 'assistant', content: 'أهلاً! أنا ألكسا. أقدر أتكلم معاك في مواضيع كتير، اسألني اللي تحبه.' }]);
+  const [messages, setMessages] = useState([{ role: 'assistant', content: 'أهلاً! أنا ألكسا، مساعدتك الذكية. فخرى العالمى هو اللي صنعني وصممّني. جاهزة أساعدك وأتطور باستمرار من ملاحظاتك.' }]);
   const [input, setInput] = useState('');
   const [listening, setListening] = useState(false);
   const [provider, setProvider] = useState('gemini');
@@ -253,11 +253,11 @@ export default function App() {
   }
 
   return <main className="shell">
-    <header className="topbar"><div className="brand"><div className="brandIcon"><Sparkles size={20}/></div><div><b>ALEXA</b><small>مساعدتك الذكية</small></div></div><button className="iconBtn" title="الإعدادات" aria-label="الإعدادات" onClick={() => settingsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}><Settings2/></button></header>
+    <header className="topbar"><div className="brand"><div className="brandIcon"><Sparkles size={20}/></div><div><b>ALEXA</b><small>JARVIS-STYLE AI SYSTEM</small></div></div><button className="iconBtn" title="الإعدادات" aria-label="الإعدادات" onClick={() => settingsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}><Settings2/></button></header>
     <section className="hero">
       <div className="orbWrap"><div className="orb"><div className="orbCore"><div className="avatar3d" aria-label="شخصية ألكسا الافتراضية"><div className="avatarHair"></div><div className="avatarFace"><span className="avatarEye left"></span><span className="avatarEye right"></span><span className="avatarNose"></span><span className="avatarMouth"></span></div><div className="avatarNeck"></div><div className="avatarShoulders"></div><span className="avatarGlow"></span></div></div></div><span className="orbitDot dot1"/><span className="orbitDot dot2"/><span className="orbitDot dot3"/></div>
       <div className="status"><span className="pulse"/> متاحة للمحادثة</div>
-      <h1>أهلاً، أنا <em>ألكسا</em></h1><p>مساعدتك الذكية باللهجة المصرية</p>
+      <h1>أهلاً، أنا <em>ألكسا</em></h1><p>مساعدتك الذكية باللهجة المصرية</p><div className="creatorCredit">DESIGNED & CREATED BY <strong>فخرى العالمى</strong></div>
       <div className="quick"><span><Volume2 size={15}/> صوت عربي</span><span><Globe2 size={15}/> محادثة عامة</span><span><ShieldCheck size={15}/> تنفيذ بإذن</span></div>
     </section>
     <section className="chat">
