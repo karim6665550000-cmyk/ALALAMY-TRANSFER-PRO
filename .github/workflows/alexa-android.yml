@@ -3,7 +3,7 @@ name: Alexa Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [feature/alexa-ai-assistant]
+    branches: [main, feature/alexa-ai-assistant]
     paths:
       - 'Alexa/**'
       - '.github/workflows/alexa-android.yml'
@@ -47,6 +47,8 @@ jobs:
         run: npm test
 
       - name: Build web assets
+        env:
+          VITE_API_BASE_URL: https://alalamy-transfer-pro-production.up.railway.app
         run: npm run build
 
       - name: Generate Android project

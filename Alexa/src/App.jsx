@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { Mic, MicOff, Send, Sparkles, Volume2, Settings2, Bot, Globe2, ShieldCheck, LoaderCircle } from 'lucide-react';
 import LiveVoice from './LiveVoice.jsx';
+import { AppLauncher } from '@capacitor/app-launcher';
+import { Capacitor } from '@capacitor/core';
+import { buildCallUrl, buildWhatsAppUrl, parsePhoneCommand } from './device-control.js';
 
+const DEFAULT_API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'https://alalamy-transfer-pro-production.up.railway.app';
 const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
 export default function App() {
-  const [messages, setMessages] = useState([{ role: 'assistant', content: 'أهلاً! أنا ألكسا. أقدر أتكلم معاك في مواضيع كتير، اسألني اللي تحبه.' }]);
+  const [messages, setMessages] = useState([{ role: 'assistant', content: 'أهلاً! أنا ألكسا، مساعدتك الذكية. فخرى العالمى هو اللي صنعني وصممّني. جاهزة أساعدك وأتطور باستمرار من ملاحظاتك.' }]);
   const [input, setInput] = useState('');
   const [listening, setListening] = useState(false);
   const [provider, setProvider] = useState('gemini');
@@ -14,9 +18,13 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [providerStatus, setProviderStatus] = useState([]);
   const [searchConfigured, setSearchConfigured] = useState(false);
-  const [apiBaseUrl, setApiBaseUrl] = useState(() => { try { return localStorage.getItem('alexa_api_base_url') || import.meta.env.VITE_API_BASE_URL || window.location.origin; } catch { return import.meta.env.VITE_API_BASE_URL || window.location.origin; } });
+  const [apiBaseUrl, setApiBaseUrl] = useState(() => { try { return import.meta.env.VITE_API_BASE_URL || localStorage.getItem('alexa_api_base_url') || DEFAULT_API_BASE_URL; } catch { return DEFAULT_API_BASE_URL; } });
   const [error, setError] = useState('');
   const [pendingAction, setPendingAction] = useState(null);
+  const [pendingDeviceAction, setPendingDeviceAction] = useState(null);
+  const [devicePhone, setDevicePhone] = useState('');
+  const [deviceMessage, setDeviceMessage] = useState('');
+  const [deviceBusy, setDeviceBusy] = useState(false);
   const [ownerToken, setOwnerToken] = useState('');
   const [ownerBusy, setOwnerBusy] = useState(false);
   const [ownerError, setOwnerError] = useState('');
@@ -90,6 +98,22 @@ export default function App() {
     setMessages(history);
     setInput('');
     setError('');
+    try {
+      const deviceCommand = parsePhoneCommand(text);
+      if (deviceCommand?.type === 'call') {
+        setPendingDeviceAction({ kind: 'call', url: buildCallUrl(deviceCommand.phone), message: 'هفتح تطبيق الهاتف على الرقم ' + deviceCommand.phone + '. راجع الرقم واضغط اتصال بنفسك.' });
+        setMessages(current => [...current, { role: 'assistant', content: 'تمام. راجع الرقم، وبعد التأكيد هفتح تطبيق الهاتف. المكالمة مش هتبدأ من غير موافقتك.' }]);
+        return;
+      }
+      if (deviceCommand?.type === 'whatsapp') {
+        setPendingDeviceAction({ kind: 'whatsapp', url: buildWhatsAppUrl(deviceCommand.phone, deviceCommand.message), message: 'هفتح محادثة واتساب للرقم ' + deviceCommand.phone + ' ومعاها نص الرسالة. راجعها واضغط إرسال داخل واتساب.' });
+        setMessages(current => [...current, { role: 'assistant', content: 'جهزت الرسالة. هتراجعها في واتساب قبل الإرسال.' }]);
+        return;
+      }
+    } catch (deviceError) {
+      setError(deviceError.message);
+      return;
+    }
     const openMatch = text.match(/(?:افتح|فتح)\s+(?:الرابط\s+)?(https:\/\/\S+)/i);
     if (openMatch) {
       try {
@@ -161,6 +185,37 @@ export default function App() {
       setMessages(current => current.length && current[current.length - 1].role === 'assistant' && !current[current.length - 1].content ? current.slice(0, -1) : current);
       setError(err.message || 'مش قادر أوصل للخدمة دلوقتي.');
     } finally { setBusy(false); }
+  }
+
+
+  function preparePhoneCall() {
+    try {
+      const url = buildCallUrl(devicePhone);
+      setPendingDeviceAction({ kind: 'call', url, message: 'هفتح تطبيق الهاتف على الرقم ' + devicePhone + '. راجع الرقم واضغط اتصال بنفسك.' });
+    } catch (err) { setError(err.message); }
+  }
+
+  function prepareWhatsAppMessage() {
+    try {
+      const url = buildWhatsAppUrl(devicePhone, deviceMessage);
+      setPendingDeviceAction({ kind: 'whatsapp', url, message: 'هفتح واتساب بالرقم ونص الرسالة. راجع المحادثة واضغط إرسال بنفسك.' });
+    } catch (err) { setError(err.message); }
+  }
+
+  async function executeDeviceAction() {
+    if (!pendingDeviceAction || deviceBusy) return;
+    setDeviceBusy(true);
+    try {
+      if (Capacitor.isNativePlatform()) {
+        const opened = await AppLauncher.openUrl({ url: pendingDeviceAction.url });
+        if (!opened.completed) throw new Error('النظام لم يفتح التطبيق المطلوب.');
+      } else {
+        window.open(pendingDeviceAction.url, '_blank', 'noopener,noreferrer');
+      }
+      setPendingDeviceAction(null);
+    } catch (err) {
+      setError('تعذر فتح التطبيق المطلوب: ' + (err.message || 'تحقق من تثبيت التطبيق والأذونات.'));
+    } finally { setDeviceBusy(false); }
   }
 
   function toggleMic() {
@@ -253,12 +308,22 @@ export default function App() {
   }
 
   return <main className="shell">
-    <header className="topbar"><div className="brand"><div className="brandIcon"><Sparkles size={20}/></div><div><b>ALEXA</b><small>مساعدتك الذكية</small></div></div><button className="iconBtn" title="الإعدادات" aria-label="الإعدادات" onClick={() => settingsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}><Settings2/></button></header>
+    <header className="topbar"><div className="brand"><div className="brandIcon"><Sparkles size={20}/></div><div><b>ALEXA</b><small>JARVIS-STYLE AI SYSTEM</small></div></div><button className="iconBtn" title="الإعدادات" aria-label="الإعدادات" onClick={() => settingsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}><Settings2/></button></header>
     <section className="hero">
       <div className="orbWrap"><div className="orb"><div className="orbCore"><div className="avatar3d" aria-label="شخصية ألكسا الافتراضية"><div className="avatarHair"></div><div className="avatarFace"><span className="avatarEye left"></span><span className="avatarEye right"></span><span className="avatarNose"></span><span className="avatarMouth"></span></div><div className="avatarNeck"></div><div className="avatarShoulders"></div><span className="avatarGlow"></span></div></div></div><span className="orbitDot dot1"/><span className="orbitDot dot2"/><span className="orbitDot dot3"/></div>
       <div className="status"><span className="pulse"/> متاحة للمحادثة</div>
-      <h1>أهلاً، أنا <em>ألكسا</em></h1><p>مساعدتك الذكية باللهجة المصرية</p>
+      <h1>أهلاً، أنا <em>ألكسا</em></h1><p>مساعدتك الذكية باللهجة المصرية</p><div className="creatorCredit">DESIGNED & CREATED BY <strong>فخرى العالمى</strong></div>
       <div className="quick"><span><Volume2 size={15}/> صوت عربي</span><span><Globe2 size={15}/> محادثة عامة</span><span><ShieldCheck size={15}/> تنفيذ بإذن</span></div>
+    </section>
+
+    <section className="devicePanel">
+      <div className="settingTitle"><ShieldCheck size={18}/> مركز التحكم في الهاتف</div>
+      <p>أوامر سريعة بموافقتك: فتح لوحة الاتصال وتجهيز رسالة واتساب. ألكسا لن تتصل أو ترسل الرسالة من غير مراجعتك.</p>
+      <label>رقم الهاتف<input type="tel" inputMode="tel" value={devicePhone} onChange={e=>setDevicePhone(e.target.value)} placeholder="مثال: 01012345678"/></label>
+      <label>رسالة واتساب<textarea value={deviceMessage} onChange={e=>setDeviceMessage(e.target.value)} placeholder="اكتب الرسالة التي تريد تجهيزها..." rows={2}/></label>
+      <div className="deviceButtons"><button onClick={preparePhoneCall}>فتح الاتصال</button><button onClick={prepareWhatsAppMessage}>تجهيز واتساب</button></div>
+      {pendingDeviceAction && <div className="actionApproval"><div><b>مراجعة قبل التنفيذ</b><p>{pendingDeviceAction.message}</p></div><div className="actionButtons"><button onClick={executeDeviceAction} disabled={deviceBusy}>{deviceBusy?'جاري الفتح...':'موافق، افتح التطبيق'}</button><button className="cancelAction" onClick={()=>setPendingDeviceAction(null)}>إلغاء</button></div></div>}
+      <small className="deviceLimit">المتاح حاليًا: فتح تطبيق الهاتف والاتصال بعد ضغطك، وفتح واتساب برسالة جاهزة ثم تضغط إرسال. الرد/رفض المكالمات والتحكم في كل التطبيقات يحتاجان تكامل Android أصلي وأدوار نظام خاصة؛ غير متاحين من نسخة الويب أو iOS بشكل عام.</small>
     </section>
     <section className="chat">
       <div className="chatHead"><div><b>المحادثة</b><small>اسأل عن أي موضوع</small></div><span className="online">{busy ? 'بتفكر...' : 'جاهزة'}</span></div>

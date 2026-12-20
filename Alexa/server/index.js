@@ -46,7 +46,7 @@ const reviewIntervalHours = Number.isFinite(configuredReviewHours)
   : 24;
 const automaticImprovement = createAutomaticImprovementScheduler({
   engine,
-  enabled: process.env.ALEXA_AUTO_IMPROVEMENT_ENABLED === 'true',
+  enabled: process.env.ALEXA_AUTO_IMPROVEMENT_ENABLED !== 'false',
   intervalMs: reviewIntervalHours * 60 * 60 * 1000,
   minFeedbackItems: 3,
   maxFeedbackItems: 10,

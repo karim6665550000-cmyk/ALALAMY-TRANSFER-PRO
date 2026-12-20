@@ -55,3 +55,7 @@
 .liveToggle:disabled{opacity:.55;cursor:wait}
 .liveVoiceLabel{font-size:11px;color:#9eadd0}
 .liveVoiceError{flex-basis:100%;font-size:11px;color:#ffb9c5;background:#3b2028;padding:8px 10px;border-radius:9px}
+
+.creatorCredit{margin:10px auto 0;display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border:1px solid rgba(73,211,255,.28);border-radius:999px;background:rgba(8,30,53,.55);color:#83cfe8;font-size:9px;letter-spacing:1.2px;box-shadow:0 0 20px rgba(44,196,255,.08)}.creatorCredit strong{font-size:11px;letter-spacing:0;color:#b8f4ff;text-shadow:0 0 12px #35d8ff77}
+
+.devicePanel{margin:0 auto 22px;width:min(100% - 28px,760px);padding:20px;border:1px solid rgba(83,210,255,.2);border-radius:22px;background:linear-gradient(145deg,rgba(8,28,48,.88),rgba(5,14,27,.94));box-shadow:0 0 32px rgba(36,176,230,.08)}.devicePanel>p{color:var(--muted,#9bb8c8);font-size:13px;line-height:1.8}.devicePanel label{display:grid;gap:7px;margin:12px 0;color:#b8dce9;font-size:13px}.devicePanel input,.devicePanel textarea{width:100%;border:1px solid rgba(104,202,232,.22);border-radius:12px;background:rgba(2,12,23,.8);color:#e8faff;padding:12px;font:inherit;box-sizing:border-box}.deviceButtons{display:flex;gap:10px;flex-wrap:wrap}.deviceButtons button{border:1px solid rgba(72,207,245,.45);border-radius:12px;padding:10px 16px;background:rgba(20,105,139,.25);color:#c8f5ff;font:inherit;cursor:pointer}.deviceLimit{display:block;margin-top:12px;color:#86a9ba;font-size:11px;line-height:1.8}

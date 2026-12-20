@@ -38,5 +38,10 @@ At least one model provider key is required for real AI responses. Tavily is opt
 - Wake-word and background microphone operation require native Android/iOS work and are not guaranteed in a browser.
 - The desktop PWA is installable on supported browsers; a separately packaged Windows/macOS desktop app is not yet included.
 
+## Phone controls
+- On Android, Alexa can open the system dialer with a validated `tel:` URI and prepare a WhatsApp chat using the official `https://wa.me/` link. The user reviews and confirms the call in the dialer or taps Send in WhatsApp.
+- The current release does not answer or reject calls, read private WhatsApp chats, send messages invisibly, or control arbitrary apps. Those actions require dedicated Android-native roles/APIs, user-granted permissions, and platform review; iOS does not expose general-purpose app control.
+- App launching and sharing use Capacitor's supported plugins. Consequential actions remain user-confirmed.
+
 ## Tests
 `npm test`
