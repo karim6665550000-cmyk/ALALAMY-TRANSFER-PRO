@@ -55,3 +55,5 @@
 .liveToggle:disabled{opacity:.55;cursor:wait}
 .liveVoiceLabel{font-size:11px;color:#9eadd0}
 .liveVoiceError{flex-basis:100%;font-size:11px;color:#ffb9c5;background:#3b2028;padding:8px 10px;border-radius:9px}
+
+.creatorCredit{margin:10px auto 0;display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border:1px solid rgba(73,211,255,.28);border-radius:999px;background:rgba(8,30,53,.55);color:#83cfe8;font-size:9px;letter-spacing:1.2px;box-shadow:0 0 20px rgba(44,196,255,.08)}.creatorCredit strong{font-size:11px;letter-spacing:0;color:#b8f4ff;text-shadow:0 0 12px #35d8ff77}
