@@ -3,7 +3,7 @@ name: Alexa Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [feature/alexa-ai-assistant]
+    branches: [main, feature/alexa-ai-assistant]
     paths:
       - 'Alexa/**'
       - '.github/workflows/alexa-android.yml'
